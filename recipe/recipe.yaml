@@ -1,8 +1,8 @@
 schema_version: 1
 
 context:
-  version: "2.21.0"
-  build: 3
+  version: "2.22.0"
+  build: 0
   # Quite often libml_dtypes-headers and ml_dtypes diverge.
   # https://github.com/tensorflow/tensorflow/blob/v2.18.0/third_party/py/ml_dtypes/workspace.bzl
   libml_dtypes_version: "0.5.1"
@@ -15,7 +15,7 @@ recipe:
 
 source:
   - url: https://github.com/tensorflow/tensorflow/archive/refs/tags/v${{ version | replace(".rc", "-rc") }}.tar.gz
-    sha256: ef3568bb4865d6c1b2564fb5689c19b6b9a5311572cd1f2ff9198636a8520921
+    sha256: 9e46fa040ad7f960555679515b189ba2b342fd4c96517c952eee490b0eb52a91
     patches:
       - patches/0001-loosen-requirements.patch
       # TF 2.21.0 dropped the system_build_file/system_link_files wiring for
