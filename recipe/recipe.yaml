@@ -357,10 +357,6 @@ outputs:
       run_exports: false
     build:
       script: build_pkg.sh
-      # tensorflow doesn't support py314 until 2.22, see
-      # https://github.com/tensorflow/tensorflow/issues/102890
-      skip:
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
       python:
         entry_points:
@@ -436,10 +432,6 @@ outputs:
     build:
       # Meta-package: no-op script to avoid falling back to build.sh
       script: "true"
-      # tensorflow doesn't support py314 until 2.22, see
-      # https://github.com/tensorflow/tensorflow/issues/102890
-      skip:
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -523,9 +515,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 1
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -544,9 +533,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 3
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -565,9 +551,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 4
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
