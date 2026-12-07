@@ -25,7 +25,7 @@ giflib:
 github_actions_labels:
 - namespace-profile-12cpu-on-osx-arm64
 icu:
-- '78'
+- '79'
 libabseil:
 - '20260526'
 libcurl:
