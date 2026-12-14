@@ -8,22 +8,26 @@ Point tsl/platform:protobuf at the systemlib flat :protobuf /
 src/google/protobuf/io sub-package or differencer/json_util/etc. split
 targets, which otherwise fail analysis ("no such package ...").
 ---
+ .../xla/xla/tsl/platform/default/build_config.bzl      | 10 ++++------
+ 1 file changed, 4 insertions(+), 6 deletions(-)
+
+diff --git a/third_party/xla/xla/tsl/platform/default/build_config.bzl b/third_party/xla/xla/tsl/platform/default/build_config.bzl
+index 197e087b7c..554e5ea044 100644
 --- a/third_party/xla/xla/tsl/platform/default/build_config.bzl
 +++ b/third_party/xla/xla/tsl/platform/default/build_config.bzl
-@@ -451,15 +451,13 @@
+@@ -463,15 +463,13 @@ def tf_fingerprint_deps():
      ]
  
  def _protobuf_deps():
--    return [
--        clean_dep("@com_google_protobuf//:delimited_message_util"),
--        clean_dep("@com_google_protobuf//:differencer"),
--        clean_dep("@com_google_protobuf//:json_util"),
--        clean_dep("@com_google_protobuf//:type_resolver"),
 +    # Systemlib protobuf (conda libprotobuf) is a single complete library; the
 +    # upstream src/google/protobuf/io sub-packages and the differencer/json_util/
 +    # type_resolver/delimited_message_util split targets are not declared in the
 +    # systemlib protobuf.BUILD. The flat :protobuf target provides all of them.
-+    return [
+     return [
+-        clean_dep("@com_google_protobuf//:delimited_message_util"),
+-        clean_dep("@com_google_protobuf//:differencer"),
+-        clean_dep("@com_google_protobuf//:json_util"),
+-        clean_dep("@com_google_protobuf//:type_resolver"),
          clean_dep("@com_google_protobuf//:protobuf"),
          clean_dep("@com_google_protobuf//:protobuf_lite"),
 -        clean_dep("@com_google_protobuf//src/google/protobuf/io"),
@@ -31,4 +35,3 @@ targets, which otherwise fail analysis ("no such package ...").
      ]
  
  def tf_protobuf_deps():
-

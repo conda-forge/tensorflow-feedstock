@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mark Harfouche <mark.harfouche@gmail.com>
-Date: Thu, 22 May 2026 00:30:00 -0400
+Date: Fri, 22 May 2026 00:30:00 -0400
 Subject: [PATCH] PlatformObjectRegistry: tolerate duplicate registrations
 
 In the systemlib build, both libtensorflow_framework.so and
@@ -12,9 +12,14 @@ RegisterObject insert chokepoint, report success for an identical-key
 duplicate (keeping the first) rather than AlreadyExistsError; mirrors the
 OpRegistry duplicate-tolerance patch.
 ---
+ .../platform/platform_object_registry.cc          | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/third_party/xla/xla/stream_executor/platform/platform_object_registry.cc b/third_party/xla/xla/stream_executor/platform/platform_object_registry.cc
+index 310e295482..c103d28f34 100644
 --- a/third_party/xla/xla/stream_executor/platform/platform_object_registry.cc
 +++ b/third_party/xla/xla/stream_executor/platform/platform_object_registry.cc
-@@ -70,9 +70,18 @@
+@@ -70,9 +70,18 @@ absl::Status PlatformObjectRegistry::RegisterObject(const std::type_info& type,
    const auto [it, inserted] = objects_.insert(std::make_pair(
        std::make_tuple(std::type_index(type), platform_id), std::move(object)));
    if (!inserted) {

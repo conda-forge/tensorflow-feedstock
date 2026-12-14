@@ -1,4 +1,4 @@
-From f0c61217c7b7ff5d218e6bb9a53f83900ec9a19d Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: dslarm <david+dslarm@lecomber.net>
 Date: Tue, 14 Oct 2025 15:02:09 +0000
 Subject: [PATCH] cross arch config
@@ -11,7 +11,7 @@ Subject: [PATCH] cross arch config
 
 diff --git a/third_party/xla/third_party/llvm/dirty.patch b/third_party/xla/third_party/llvm/dirty.patch
 new file mode 100644
-index 00000000..db99a4e5
+index 0000000000..db99a4e597
 --- /dev/null
 +++ b/third_party/xla/third_party/llvm/dirty.patch
 @@ -0,0 +1,11 @@
@@ -27,17 +27,14 @@ index 00000000..db99a4e5
 +     "LLVM_VERSION_MAJOR={}".format(LLVM_VERSION_MAJOR),
 +     "LLVM_VERSION_MINOR={}".format(LLVM_VERSION_MINOR),
 diff --git a/third_party/xla/third_party/llvm/workspace.bzl b/third_party/xla/third_party/llvm/workspace.bzl
-index 9b5614a7..5c02e03a 100644
+index e445898e19..09221d1b60 100644
 --- a/third_party/xla/third_party/llvm/workspace.bzl
 +++ b/third_party/xla/third_party/llvm/workspace.bzl
-@@ -23,6 +23,7 @@ def repo(name):
+@@ -38,6 +38,7 @@ def repo(name):
              "//third_party/llvm:toolchains.patch",
-             "//third_party/llvm:zstd.patch",
              "//third_party/llvm:lit_test.patch",
+             "//third_party/llvm:run_lit.patch",
 +            "//third_party/llvm:dirty.patch",
          ],
          link_files = {"//third_party/llvm:run_lit.sh": "mlir/run_lit.sh"},
      )
--- 
-2.43.0
-

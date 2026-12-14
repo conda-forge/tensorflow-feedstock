@@ -1,4 +1,4 @@
-From 008cd8e8d042ae7b93ae361c5a5ac8157387e296 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: David Lecomber <david+dslarm@lecomber.net>
 Date: Fri, 30 Jan 2026 13:38:07 +0000
 Subject: [PATCH] Force python wheel architecture to aarch64
@@ -8,10 +8,10 @@ Subject: [PATCH] Force python wheel architecture to aarch64
  1 file changed, 1 insertion(+), 6 deletions(-)
 
 diff --git a/tensorflow/tools/pip_package/BUILD b/tensorflow/tools/pip_package/BUILD
-index 3437fa02..cd43d765 100644
+index 4fb78f5f7e..ffef028580 100644
 --- a/tensorflow/tools/pip_package/BUILD
 +++ b/tensorflow/tools/pip_package/BUILD
-@@ -324,12 +324,7 @@ tf_wheel(
+@@ -376,12 +376,7 @@ tf_wheel(
          "@platforms//os:windows": "win",
          "@platforms//os:linux": "linux",
      }),
@@ -25,6 +25,3 @@ index 3437fa02..cd43d765 100644
      source_files = [
          "MANIFEST.in",
          "//tensorflow/tools/pip_package:THIRD_PARTY_NOTICES.txt",
--- 
-2.43.0
-

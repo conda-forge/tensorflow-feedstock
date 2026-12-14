@@ -1,4 +1,4 @@
-From c76e8d8f017f9dc13f9fb07db0d9d6911051cd3b Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Isuru Fernando <ifernando@quansight.com>
 Date: Wed, 6 Aug 2025 17:50:08 +0000
 Subject: [PATCH] Fix building different python wheels from one python
@@ -9,10 +9,10 @@ Subject: [PATCH] Fix building different python wheels from one python
  2 files changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/tensorflow/tools/pip_package/build_pip_package.py b/tensorflow/tools/pip_package/build_pip_package.py
-index abdfd409..566f5ccd 100644
+index 680f7745a1..acdd4106ed 100644
 --- a/tensorflow/tools/pip_package/build_pip_package.py
 +++ b/tensorflow/tools/pip_package/build_pip_package.py
-@@ -60,6 +60,9 @@ def parse_args() -> argparse.Namespace:
+@@ -78,6 +78,9 @@ def parse_args() -> argparse.Namespace:
        required=True,
        help="Platform name to be passed to setup.py",
    )
@@ -22,7 +22,7 @@ index abdfd409..566f5ccd 100644
    parser.add_argument(
        "--headers", help="header files for the wheel", action="append"
    )
-@@ -414,6 +417,7 @@ def build_wheel(
+@@ -442,6 +445,7 @@ def build_wheel(
      project_name: str,
      platform: str,
      collab: str = False,
@@ -30,7 +30,7 @@ index abdfd409..566f5ccd 100644
  ) -> None:
    """Build the wheel in the target directory.
  
-@@ -439,13 +443,17 @@ def build_wheel(
+@@ -474,13 +478,17 @@ def build_wheel(
            sys.executable,
            "tensorflow/tools/pip_package/setup.py",
            "bdist_wheel",
@@ -49,7 +49,7 @@ index abdfd409..566f5ccd 100644
  
  
  if __name__ == "__main__":
-@@ -467,6 +475,7 @@ if __name__ == "__main__":
+@@ -502,6 +510,7 @@ if __name__ == "__main__":
          args.project_name,
          args.platform,
          args.collab,
@@ -58,10 +58,10 @@ index abdfd409..566f5ccd 100644
    finally:
      temp_dir.cleanup()
 diff --git a/tensorflow/tools/pip_package/utils/tf_wheel.bzl b/tensorflow/tools/pip_package/utils/tf_wheel.bzl
-index c4dcd468..0f7e4756 100644
+index ab74335b4a..83c3ddb5c2 100644
 --- a/tensorflow/tools/pip_package/utils/tf_wheel.bzl
 +++ b/tensorflow/tools/pip_package/utils/tf_wheel.bzl
-@@ -102,6 +102,7 @@ def _tf_wheel_impl(ctx):
+@@ -122,6 +122,7 @@ def _tf_wheel_impl(ctx):
          ctx.attr.platform_name,
          ctx.attr.platform_tag,
      ))
@@ -69,6 +69,3 @@ index c4dcd468..0f7e4756 100644
      args.add("--collab", str(WHEEL_COLLAB))
      args.add("--output-name", wheel_dir)
      args.add("--version", TF_VERSION)
--- 
-2.43.0
-

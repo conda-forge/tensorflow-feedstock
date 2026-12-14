@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mark Harfouche <mark.harfouche@gmail.com>
-Date: Fri, 16 May 2026 00:00:00 -0400
+Date: Sat, 16 May 2026 00:00:00 -0400
 Subject: [PATCH] Make cc_proto_library shim use the modern native rule
 
 Point the cc_proto_library systemlib shim at Bazel 7's native rule so it
@@ -8,8 +8,11 @@ accepts the modern deps=[proto_library] convention used by TF 2.21.0's
 tf_proto_library and vendored deps like riegeli; system libprotobuf
 supplies the runtime.
 ---
+ .../systemlibs/protobuf.bazel.cc_proto_library.bzl     | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
 diff --git a/third_party/systemlibs/protobuf.bazel.cc_proto_library.bzl b/third_party/systemlibs/protobuf.bazel.cc_proto_library.bzl
-index c428ba90..53d248c5 100644
+index c428ba9031..53d248c55e 100644
 --- a/third_party/systemlibs/protobuf.bazel.cc_proto_library.bzl
 +++ b/third_party/systemlibs/protobuf.bazel.cc_proto_library.bzl
 @@ -1,5 +1,9 @@

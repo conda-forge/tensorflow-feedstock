@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mark Harfouche <mark.harfouche@gmail.com>
-Date: Fri, 16 May 2026 00:00:00 -0400
+Date: Sat, 16 May 2026 00:00:00 -0400
 Subject: [PATCH] tf_proto_library: srcs-based py_proto_library convention
 
 Make tf_proto_library call the feedstock's old srcs-based systemlib
@@ -8,11 +8,14 @@ py_proto_library instead of the modern deps=[proto_library] convention TF
 2.21.0 uses, chaining deps as the proto deps' _py_proto targets (skipping
 well-known protos). cc_proto_library stays on the modern native shim.
 ---
+ .../xla/tsl/platform/default/build_config.bzl | 31 +++++++++++++++++--
+ 1 file changed, 29 insertions(+), 2 deletions(-)
+
 diff --git a/third_party/xla/xla/tsl/platform/default/build_config.bzl b/third_party/xla/xla/tsl/platform/default/build_config.bzl
-index fdb624ea..1e862d0f 100644
+index aa1c9b4ee2..197e087b7c 100644
 --- a/third_party/xla/xla/tsl/platform/default/build_config.bzl
 +++ b/third_party/xla/xla/tsl/platform/default/build_config.bzl
-@@ -247,6 +247,28 @@ def tf_proto_library(
+@@ -262,6 +262,28 @@ def tf_proto_library(
          **kwargs
      )
  
@@ -41,7 +44,7 @@ index fdb624ea..1e862d0f 100644
      cc_proto_name = name + "_cc"
      cc_proto_library(
          name = cc_proto_name,
-@@ -283,7 +305,10 @@ def tf_proto_library(
+@@ -298,7 +320,10 @@ def tf_proto_library(
          testonly = testonly,
          compatible_with = compatible_with,
          visibility = visibility,
@@ -53,7 +56,7 @@ index fdb624ea..1e862d0f 100644
      )
  
      if has_services:
-@@ -299,8 +324,10 @@ def tf_proto_library(
+@@ -314,8 +339,10 @@ def tf_proto_library(
          )
  
      py_library(

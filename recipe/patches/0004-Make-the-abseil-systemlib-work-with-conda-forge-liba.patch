@@ -1,0 +1,1446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Isuru Fernando <ifernando@openteams.com>
+Date: Mon, 9 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Make the abseil systemlib work with conda-forge libabseil
+
+Squash of the feedstock's abseil systemlib patches:
+
+- Restore the system_build_file/system_link_files wiring for abseil that
+  TF 2.21.0 dropped (re-add SYS_DIRS, incl. the crc and log dirs), so the
+  system.absl.*.BUILD files are used with TF_SYSTEM_LIBS=com_google_absl.
+- Declare targets referenced by TF/XLA but missing from the systemlib
+  BUILD files: log (log, check, die_if_null, vlog_is_on, globals, flags,
+  initialize, log_entry, log_sink, ...), crc (crc32c and internals),
+  strings:string_view, base:nullability/prefetch/tracing_internal/
+  no_destructor, synchronization:kernel_timeout_internal,
+  container:hash_container_defaults, functional:overload,
+  hash:hash_testing, status:status_matchers.
+- Fix linkopts for the current libabseil library layout: absl_log_flags
+  instead of absl_flags, vlog_config_internal, drop absl_low_level_hash
+  (merged into absl_hash in 20260107) and libraries removed from
+  random/types, and add missing abseil linkages.
+- batching_util: depend on base:tracing_internal.
+
+Co-authored-by: Uwe L. Korn <uwe.korn@quantco.com>
+Co-authored-by: H. Vetinari <h.vetinari@gmx.com>
+Co-authored-by: Mark Harfouche <mark.harfouche@gmail.com>
+Co-authored-by: Filippo Luca Ferretti <filippoluca.ferretti@outlook.com>
+---
+ tensorflow/core/kernels/batching_util/BUILD   |   1 +
+ third_party/xla/third_party/absl/system.BUILD |   8 +
+ .../absl/system.absl.algorithm.BUILD          |  10 +
+ .../third_party/absl/system.absl.base.BUILD   | 149 ++++++++++++
+ .../absl/system.absl.cleanup.BUILD            |   6 +
+ .../absl/system.absl.container.BUILD          | 225 ++++++++++++++++++
+ .../third_party/absl/system.absl.crc.BUILD    |  70 ++++++
+ .../absl/system.absl.debugging.BUILD          |  69 ++++++
+ .../third_party/absl/system.absl.flags.BUILD  | 155 ++++++++++++
+ .../absl/system.absl.functional.BUILD         |  23 ++
+ .../third_party/absl/system.absl.hash.BUILD   |  42 ++++
+ .../third_party/absl/system.absl.log.BUILD    | 117 +++++++++
+ .../third_party/absl/system.absl.memory.BUILD |   7 +
+ .../third_party/absl/system.absl.meta.BUILD   |   6 +
+ .../absl/system.absl.numeric.BUILD            |  16 ++
+ .../third_party/absl/system.absl.random.BUILD |  56 +++++
+ .../third_party/absl/system.absl.status.BUILD |  43 ++++
+ .../absl/system.absl.strings.BUILD            |  57 +++++
+ .../absl/system.absl.synchronization.BUILD    |  51 ++++
+ .../third_party/absl/system.absl.time.BUILD   |  18 ++
+ .../third_party/absl/system.absl.types.BUILD  |  57 +++++
+ .../absl/system.absl.utility.BUILD            |   6 +
+ .../xla/third_party/absl/workspace.bzl        |  29 +++
+ 23 files changed, 1221 insertions(+)
+ create mode 100644 third_party/xla/third_party/absl/system.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.algorithm.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.base.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.cleanup.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.container.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.crc.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.debugging.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.flags.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.functional.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.hash.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.log.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.memory.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.meta.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.numeric.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.random.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.status.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.strings.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.synchronization.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.time.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.types.BUILD
+ create mode 100644 third_party/xla/third_party/absl/system.absl.utility.BUILD
+
+diff --git a/tensorflow/core/kernels/batching_util/BUILD b/tensorflow/core/kernels/batching_util/BUILD
+index 320cec078f..77fd7ce3cd 100644
+--- a/tensorflow/core/kernels/batching_util/BUILD
++++ b/tensorflow/core/kernels/batching_util/BUILD
+@@ -518,6 +518,7 @@ cc_library(
+         "@com_google_absl//absl/synchronization",
+         "@com_google_absl//absl/time",
+         "@com_google_absl//absl/types:optional",
++        "@com_google_absl//absl/base:tracing_internal",
+         "@xla//xla/tsl/platform:criticality",
+     ],
+ )
+diff --git a/third_party/xla/third_party/absl/system.BUILD b/third_party/xla/third_party/absl/system.BUILD
+new file mode 100644
+index 0000000000..134d273327
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.BUILD
+@@ -0,0 +1,8 @@
++package(default_visibility = ["//visibility:public"])
++
++licenses(["notice"])  # Apache
++
++filegroup(
++    name = "LICENSE",
++    visibility = ["//visibility:public"],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.algorithm.BUILD b/third_party/xla/third_party/absl/system.absl.algorithm.BUILD
+new file mode 100644
+index 0000000000..ffcb03a820
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.algorithm.BUILD
+@@ -0,0 +1,10 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++[cc_library(
++    name = n,
++) for n in [
++    "algorithm",
++    "container",
++]]
+diff --git a/third_party/xla/third_party/absl/system.absl.base.BUILD b/third_party/xla/third_party/absl/system.absl.base.BUILD
+new file mode 100644
+index 0000000000..159f87e6a4
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.base.BUILD
+@@ -0,0 +1,149 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++[cc_library(
++    name = n,
++) for n in [
++    "config",
++    "core_headers",
++    "base_internal",
++    "dynamic_annotations",
++    "atomic_hook",
++    "errno_saver",
++    "fast_type_id",
++    "pretty_function",
++]]
++
++cc_library(
++    name = "log_severity",
++    linkopts = [
++        "-labsl_log_severity",
++        "-labsl_log_internal_check_op",
++        "-labsl_log_internal_message",
++        "-labsl_log_internal_nullguard",
++    ],
++)
++
++cc_library(
++    name = "tracing_internal",
++    linkopts = [
++        "-labsl_tracing_internal",
++    ],
++)
++
++cc_library(
++    name = "nullability",
++    deps = [
++        ":core_headers",
++        "//absl/meta:type_traits",
++    ],
++)
++
++cc_library(
++    name = "raw_logging_internal",
++    linkopts = [
++        "-labsl_raw_logging_internal",
++        "-labsl_log_internal_check_op",
++        "-labsl_log_internal_message",
++        "-labsl_log_internal_nullguard",
++    ],
++    visibility = [
++        "//absl:__subpackages__",
++    ],
++    deps = [
++        ":log_severity",
++    ],
++)
++
++cc_library(
++    name = "spinlock_wait",
++    linkopts = ["-labsl_spinlock_wait"],
++    visibility = [
++        "//absl/base:__pkg__",
++    ],
++)
++
++cc_library(
++    name = "malloc_internal",
++    linkopts = [
++        "-labsl_malloc_internal",
++        "-pthread",
++    ],
++    deps = [
++        ":base",
++        ":raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "base",
++    linkopts = [
++        "-labsl_base",
++        "-pthread",
++    ],
++    deps = [
++        ":log_severity",
++        ":nullability",
++        ":raw_logging_internal",
++        ":spinlock_wait",
++    ],
++)
++
++cc_library(
++    name = "throw_delegate",
++    linkopts = ["-labsl_throw_delegate"],
++    visibility = [
++        "//absl:__subpackages__",
++    ],
++    deps = [
++        ":raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "endian",
++    deps = [
++        ":base",
++    ],
++)
++
++cc_library(
++    name = "exponential_biased",
++    linkopts = ["-labsl_exponential_biased"],
++    visibility = [
++        "//absl:__subpackages__",
++    ],
++)
++
++cc_library(
++    name = "periodic_sampler",
++    linkopts = ["-labsl_periodic_sampler"],
++    deps = [
++        ":exponential_biased",
++    ],
++)
++
++cc_library(
++    name = "prefetch",
++    deps = [
++        ":config",
++        ":core_headers",
++    ],
++)
++
++cc_library(
++    name = "strerror",
++    linkopts = ["-labsl_strerror"],
++    visibility = [
++        "//absl:__subpackages__",
++    ],
++)
++
++cc_library(
++    name = "no_destructor",
++    deps = [
++        ":config",
++        ":nullability",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.cleanup.BUILD b/third_party/xla/third_party/absl/system.absl.cleanup.BUILD
+new file mode 100644
+index 0000000000..eec527b171
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.cleanup.BUILD
+@@ -0,0 +1,6 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++cc_library(
++    name = "cleanup",
++    visibility = ["//visibility:public"],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.container.BUILD b/third_party/xla/third_party/absl/system.absl.container.BUILD
+new file mode 100644
+index 0000000000..cbcd0d02a9
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.container.BUILD
+@@ -0,0 +1,225 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "compressed_tuple",
++    deps = [
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "fixed_array",
++    deps = [
++        ":compressed_tuple",
++        "//absl/algorithm",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:dynamic_annotations",
++        "//absl/base:throw_delegate",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "inlined_vector_internal",
++    deps = [
++        ":compressed_tuple",
++        "//absl/base:core_headers",
++        "//absl/memory",
++        "//absl/meta:type_traits",
++        "//absl/types:span",
++    ],
++)
++
++cc_library(
++    name = "inlined_vector",
++    deps = [
++        ":inlined_vector_internal",
++        "//absl/algorithm",
++        "//absl/base:core_headers",
++        "//absl/base:throw_delegate",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "flat_hash_map",
++    deps = [
++        ":container_memory",
++        ":hash_function_defaults",
++        ":raw_hash_map",
++        "//absl/algorithm:container",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "flat_hash_set",
++    deps = [
++        ":container_memory",
++        ":hash_function_defaults",
++        ":raw_hash_set",
++        "//absl/algorithm:container",
++        "//absl/base:core_headers",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "node_hash_map",
++    deps = [
++        ":container_memory",
++        ":hash_function_defaults",
++        ":node_hash_policy",
++        ":raw_hash_map",
++        "//absl/algorithm:container",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "node_hash_set",
++    deps = [
++        ":hash_function_defaults",
++        ":node_hash_policy",
++        ":raw_hash_set",
++        "//absl/algorithm:container",
++        "//absl/memory",
++    ],
++)
++
++cc_library(
++    name = "container_memory",
++    deps = [
++        "//absl/base:config",
++        "//absl/memory",
++        "//absl/meta:type_traits",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "hash_function_defaults",
++    deps = [
++        "//absl/base:config",
++        "//absl/hash",
++        "//absl/strings",
++        "//absl/strings:cord",
++    ],
++)
++
++cc_library(
++    name = "hash_container_defaults",
++    deps = [
++        ":hash_function_defaults",
++        "//absl/base:config",
++    ],
++)
++
++cc_library(
++    name = "hash_policy_traits",
++    deps = ["//absl/meta:type_traits"],
++)
++
++cc_library(
++    name = "hashtable_debug",
++    deps = [
++        ":hashtable_debug_hooks",
++    ],
++)
++
++cc_library(
++    name = "hashtable_debug_hooks",
++    deps = [
++        "//absl/base:config",
++    ],
++)
++
++cc_library(
++    name = "hashtablez_sampler",
++    linkopts = ["-labsl_hashtablez_sampler"],
++    deps = [
++        "//absl/base",
++        "//absl/base:core_headers",
++        "//absl/base:exponential_biased",
++        "//absl/debugging:stacktrace",
++        "//absl/memory",
++        "//absl/synchronization",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "node_hash_policy",
++    deps = ["//absl/base:config"],
++)
++
++cc_library(
++    name = "raw_hash_map",
++    deps = [
++        ":container_memory",
++        ":raw_hash_set",
++        "//absl/base:throw_delegate",
++    ],
++)
++
++cc_library(
++    name = "common",
++    deps = [
++        "//absl/meta:type_traits",
++        "//absl/types:optional",
++    ],
++)
++
++cc_library(
++    name = "raw_hash_set",
++    linkopts = ["-labsl_raw_hash_set"],
++    deps = [
++        ":common",
++        ":compressed_tuple",
++        ":container_memory",
++        ":hash_policy_traits",
++        ":hashtable_debug_hooks",
++        ":hashtablez_sampler",
++        ":layout",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:endian",
++        "//absl/memory",
++        "//absl/meta:type_traits",
++        "//absl/numeric:bits",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "layout",
++    deps = [
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/meta:type_traits",
++        "//absl/strings",
++        "//absl/types:span",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "btree",
++    deps = [
++        ":common",
++        ":compressed_tuple",
++        ":container_memory",
++        ":layout",
++        "//absl/base:core_headers",
++        "//absl/base:throw_delegate",
++        "//absl/memory",
++        "//absl/meta:type_traits",
++        "//absl/strings",
++        "//absl/strings:cord",
++        "//absl/types:compare",
++        "//absl/utility",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.crc.BUILD b/third_party/xla/third_party/absl/system.absl.crc.BUILD
+new file mode 100644
+index 0000000000..487c36ff45
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.crc.BUILD
+@@ -0,0 +1,70 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "crc32c",
++    linkopts = [
++        "-labsl_crc32c",
++        "-labsl_crc_cord_state",
++        "-labsl_crc_cpu_detect",
++        "-labsl_crc_internal",
++    ],
++    deps = [
++        ":cpu_detect",
++        ":crc_internal",
++        ":non_temporal_memcpy",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:endian",
++        "//absl/base:prefetch",
++        "//absl/strings",
++        "//absl/strings:str_format",
++    ],
++)
++
++cc_library(
++    name = "cpu_detect",
++    visibility = ["//visibility:private"],
++    deps = [
++        "//absl/base",
++        "//absl/base:config",
++    ],
++)
++
++cc_library(
++    name = "crc_internal",
++    visibility = ["//visibility:private"],
++    deps = [
++        ":cpu_detect",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:endian",
++        "//absl/base:prefetch",
++        "//absl/base:raw_logging_internal",
++        "//absl/memory",
++        "//absl/numeric:bits",
++    ],
++)
++
++cc_library(
++    name = "non_temporal_memcpy",
++    visibility = [
++        ":__pkg__",
++    ],
++    deps = [
++        ":non_temporal_arm_intrinsics",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++    ],
++)
++
++cc_library(
++    name = "non_temporal_arm_intrinsics",
++    visibility = [
++        ":__pkg__",
++    ],
++    deps = [
++        "//absl/base:config",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.debugging.BUILD b/third_party/xla/third_party/absl/system.absl.debugging.BUILD
+new file mode 100644
+index 0000000000..931ffdc9e9
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.debugging.BUILD
+@@ -0,0 +1,69 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "stacktrace",
++    linkopts = ["-labsl_stacktrace"],
++    deps = [
++        ":debugging_internal",
++    ],
++)
++
++cc_library(
++    name = "symbolize",
++    linkopts = ["-labsl_symbolize"],
++    deps = [
++        ":debugging_internal",
++        ":demangle_internal",
++        "//absl/base",
++        "//absl/base:dynamic_annotations",
++        "//absl/base:malloc_internal",
++        "//absl/base:raw_logging_internal",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "failure_signal_handler",
++    linkopts = [
++        "-labsl_failure_signal_handler",
++        "-labsl_examine_stack",
++    ],
++    deps = [
++        ":stacktrace",
++        ":symbolize",
++        "//absl/base",
++        "//absl/base:errno_saver",
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "debugging_internal",
++    linkopts = ["-labsl_debugging_internal"],
++    deps = [
++        "//absl/base:dynamic_annotations",
++        "//absl/base:errno_saver",
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "demangle_internal",
++    linkopts = ["-labsl_demangle_internal"],
++    deps = [
++        "//absl/base",
++    ],
++)
++
++cc_library(
++    name = "leak_check",
++    linkopts = ["-labsl_leak_check"],
++)
++
++cc_library(
++    name = "leak_check_disable",
++    linkopts = ["-labsl_leak_check_disable"],
++    alwayslink = 1,
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.flags.BUILD b/third_party/xla/third_party/absl/system.absl.flags.BUILD
+new file mode 100644
+index 0000000000..ee2e1bfe5e
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.flags.BUILD
+@@ -0,0 +1,155 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "program_name",
++    linkopts = ["-labsl_flags_program_name"],
++    visibility = [
++        "//absl/flags:__pkg__",
++    ],
++    deps = [
++        "//absl/strings",
++        "//absl/synchronization",
++    ],
++)
++
++cc_library(
++    name = "config",
++    linkopts = ["-labsl_flags_config"],
++    deps = [
++        ":program_name",
++        "//absl/strings",
++        "//absl/synchronization",
++    ],
++)
++
++cc_library(
++    name = "marshalling",
++    linkopts = ["-labsl_flags_marshalling"],
++    deps = [
++        "//absl/base:log_severity",
++        "//absl/strings",
++        "//absl/strings:str_format",
++    ],
++)
++
++cc_library(
++    name = "commandlineflag_internal",
++    linkopts = ["-labsl_flags_commandlineflag_internal"],
++)
++
++cc_library(
++    name = "commandlineflag",
++    linkopts = ["-labsl_flags_commandlineflag"],
++    deps = [
++        ":commandlineflag_internal",
++        "//absl/strings",
++        "//absl/types:optional",
++    ],
++)
++
++cc_library(
++    name = "private_handle_accessor",
++    linkopts = ["-labsl_flags_private_handle_accessor"],
++    visibility = [
++        "//absl/flags:__pkg__",
++    ],
++    deps = [
++        ":commandlineflag",
++        ":commandlineflag_internal",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "reflection",
++    linkopts = ["-labsl_flags_reflection"],
++    deps = [
++        ":commandlineflag",
++        ":commandlineflag_internal",
++        ":config",
++        ":private_handle_accessor",
++        "//absl/container:flat_hash_map",
++        "//absl/strings",
++        "//absl/synchronization",
++    ],
++)
++
++cc_library(
++    name = "flag_internal",
++    linkopts = ["-labsl_flags_internal"],
++    visibility = ["//absl/base:__subpackages__"],
++    deps = [
++        ":commandlineflag",
++        ":commandlineflag_internal",
++        ":config",
++        ":marshalling",
++        ":reflection",
++        "//absl/base",
++        "//absl/memory",
++        "//absl/meta:type_traits",
++        "//absl/strings",
++        "//absl/synchronization",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "flag",
++    linkopts = ["-labsl_log_flags"],
++    deps = [
++        ":config",
++        ":flag_internal",
++        ":reflection",
++        "//absl/base",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "usage_internal",
++    linkopts = ["-labsl_flags_usage_internal"],
++    visibility = [
++        "//absl/flags:__pkg__",
++    ],
++    deps = [
++        ":commandlineflag",
++        ":config",
++        ":flag",
++        ":flag_internal",
++        ":private_handle_accessor",
++        ":program_name",
++        ":reflection",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "usage",
++    linkopts = ["-labsl_flags_usage"],
++    deps = [
++        ":usage_internal",
++        "//absl/strings",
++        "//absl/synchronization",
++    ],
++)
++
++cc_library(
++    name = "parse",
++    linkopts = ["-labsl_flags_parse"],
++    deps = [
++        ":commandlineflag",
++        ":commandlineflag_internal",
++        ":config",
++        ":flag",
++        ":flag_internal",
++        ":private_handle_accessor",
++        ":program_name",
++        ":reflection",
++        ":usage",
++        ":usage_internal",
++        "//absl/strings",
++        "//absl/synchronization",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.functional.BUILD b/third_party/xla/third_party/absl/system.absl.functional.BUILD
+new file mode 100644
+index 0000000000..6fbf8f40da
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.functional.BUILD
+@@ -0,0 +1,23 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "any_invocable",
++)
++
++cc_library(
++    name = "bind_front",
++)
++
++cc_library(
++    name = "function_ref",
++)
++
++cc_library(
++    name = "overload",
++    deps = [
++        "//absl/base:config",
++        "//absl/meta:type_traits",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.hash.BUILD b/third_party/xla/third_party/absl/system.absl.hash.BUILD
+new file mode 100644
+index 0000000000..2c7c6a8648
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.hash.BUILD
+@@ -0,0 +1,42 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "hash",
++    linkopts = ["-labsl_hash"],
++    deps = [
++        ":city",
++        "//absl/base:endian",
++        "//absl/container:fixed_array",
++        "//absl/numeric:int128",
++        "//absl/strings",
++        "//absl/types:optional",
++        "//absl/types:variant",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "city",
++    linkopts = ["-labsl_city"],
++    deps = [
++        "//absl/base:endian",
++    ],
++)
++
++cc_library(
++    name = "low_level_hash",
++    # absl_low_level_hash was merged into absl_hash in 20260107
++)
++
++cc_library(
++    name = "hash_testing",
++    testonly = True,
++    deps = [
++        "//absl/meta:type_traits",
++        "//absl/strings",
++        "//absl/types:variant",
++        "@com_google_googletest//:gtest",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.log.BUILD b/third_party/xla/third_party/absl/system.absl.log.BUILD
+new file mode 100644
+index 0000000000..87760cc8c5
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.log.BUILD
+@@ -0,0 +1,117 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "vlog_is_on",
++    linkopts = ["-labsl_vlog_config_internal"],
++)
++
++alias(
++    name = "absl_vlog_is_on",
++    actual = ":vlog_is_on",
++)
++
++cc_library(
++    name = "log",
++    linkopts = [
++        "-labsl_vlog_config_internal",
++        "-labsl_log_internal_conditions",
++        "-labsl_log_internal_check_op",
++        "-labsl_log_internal_message",
++        "-labsl_log_internal_nullguard",
++    ],
++    deps = [":vlog_is_on"],
++)
++
++alias(
++    name = "absl_log",
++    actual = ":log",
++)
++
++cc_library(
++    name = "log_streamer",
++    deps = [":log"],
++)
++
++cc_library(
++    name = "check",
++    linkopts = [
++        "-labsl_vlog_config_internal",
++        "-labsl_log_internal_check_op",
++        "-labsl_log_internal_message",
++        "-labsl_log_internal_nullguard",
++    ],
++)
++
++alias(
++    name = "absl_check",
++    actual = ":check",
++)
++
++cc_library(
++    name = "die_if_null",
++    linkopts = ["-labsl_die_if_null"],
++    deps = [
++        ":log",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "globals",
++    linkopts = [
++        "-labsl_log_globals",
++        "-labsl_log_severity",
++        "-labsl_log_internal_globals",
++        "-labsl_vlog_config_internal",
++        "-labsl_raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "initialize",
++    linkopts = ["-labsl_log_initialize"],
++    deps = [":globals"],
++)
++
++cc_library(
++    name = "flags",
++    linkopts = [
++        "-labsl_log_flags",
++        "-labsl_vlog_config_internal",
++    ],
++    deps = [":globals"],
++)
++
++cc_library(
++    name = "log_entry",
++    linkopts = [
++        "-labsl_log_entry",
++        "-labsl_log_internal_proto",
++    ],
++)
++
++cc_library(
++    name = "log_sink",
++    linkopts = ["-labsl_log_sink"],
++    deps = [":log_entry"],
++)
++
++cc_library(
++    name = "log_sink_registry",
++    linkopts = ["-labsl_log_internal_log_sink_set"],
++    deps = [":log_sink"],
++)
++
++cc_library(
++    name = "scoped_mock_log",
++    testonly = 1,
++    deps = [
++        ":log_entry",
++        ":log_sink",
++        ":log_sink_registry",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.memory.BUILD b/third_party/xla/third_party/absl/system.absl.memory.BUILD
+new file mode 100644
+index 0000000000..592c004e90
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.memory.BUILD
+@@ -0,0 +1,7 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "memory",
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.meta.BUILD b/third_party/xla/third_party/absl/system.absl.meta.BUILD
+new file mode 100644
+index 0000000000..966a7ac8de
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.meta.BUILD
+@@ -0,0 +1,6 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++cc_library(
++    name = "type_traits",
++    visibility = ["//visibility:public"],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.numeric.BUILD b/third_party/xla/third_party/absl/system.absl.numeric.BUILD
+new file mode 100644
+index 0000000000..59a5836ad2
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.numeric.BUILD
+@@ -0,0 +1,16 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "bits",
++)
++
++cc_library(
++    name = "int128",
++    linkopts = ["-labsl_int128"],
++)
++
++cc_library(
++    name = "representation",
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.random.BUILD b/third_party/xla/third_party/absl/system.absl.random.BUILD
+new file mode 100644
+index 0000000000..71aaa9a1cd
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.random.BUILD
+@@ -0,0 +1,56 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "random",
++    deps = [
++        ":distributions",
++        ":seed_sequences",
++        "//absl/base:endian",
++    ],
++)
++
++cc_library(
++    name = "distributions",
++    linkopts = ["-labsl_random_distributions"],
++    deps = [
++        "//absl/numeric:bits",
++        "//absl/numeric:int128",
++        "//absl/strings",
++    ],
++)
++
++cc_library(
++    name = "seed_gen_exception",
++    linkopts = ["-labsl_random_seed_gen_exception"],
++)
++
++cc_library(
++    name = "seed_sequences",
++    linkopts = [
++        "-labsl_random_internal_platform",
++        "-labsl_random_internal_randen",
++        "-labsl_random_internal_randen_hwaes",
++        "-labsl_random_internal_randen_hwaes_impl",
++        "-labsl_random_internal_randen_slow",
++        "-labsl_random_internal_seed_material",
++        "-labsl_random_seed_sequences",
++        "-pthread",
++    ],
++    deps = [
++        ":seed_gen_exception",
++        "//absl/base",
++        "//absl/base:endian",
++        "//absl/base:raw_logging_internal",
++        "//absl/container:inlined_vector",
++        "//absl/numeric:int128",
++        "//absl/strings",
++        "//absl/types:optional",
++        "//absl/types:span",
++    ],
++)
++
++cc_library(
++    name = "bit_gen_ref",
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.status.BUILD b/third_party/xla/third_party/absl/system.absl.status.BUILD
+new file mode 100644
+index 0000000000..7a09df7cc1
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.status.BUILD
+@@ -0,0 +1,43 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "status",
++    linkopts = ["-labsl_status"],
++    deps = [
++        "//absl/base:atomic_hook",
++        "//absl/base:raw_logging_internal",
++        "//absl/container:inlined_vector",
++        "//absl/debugging:stacktrace",
++        "//absl/debugging:symbolize",
++        "//absl/strings",
++        "//absl/strings:cord",
++        "//absl/strings:str_format",
++        "//absl/types:optional",
++    ],
++)
++
++cc_library(
++    name = "statusor",
++    linkopts = ["-labsl_statusor"],
++    deps = [
++        ":status",
++        "//absl/base:raw_logging_internal",
++        "//absl/strings",
++        "//absl/types:variant",
++        "//absl/utility",
++    ],
++)
++
++cc_library(
++    name = "status_matchers",
++    testonly = True,
++    deps = [
++        ":status",
++        ":statusor",
++        "//absl/base:config",
++        "//absl/strings:string_view",
++        "@com_google_googletest//:gtest",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.strings.BUILD b/third_party/xla/third_party/absl/system.absl.strings.BUILD
+new file mode 100644
+index 0000000000..1775743285
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.strings.BUILD
+@@ -0,0 +1,57 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "strings",
++    linkopts = ["-labsl_strings"],
++    deps = [
++        ":internal",
++        "//absl/base",
++        "//absl/base:throw_delegate",
++        "//absl/memory",
++        "//absl/numeric:bits",
++        "//absl/numeric:int128",
++    ],
++)
++
++cc_library(
++    name = "internal",
++    linkopts = ["-labsl_strings_internal"],
++    deps = [
++        "//absl/base:endian",
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "cord",
++    linkopts = ["-labsl_cord", "-labsl_cordz_functions", "-labsl_cordz_info", "-labsl_cord_internal"],
++    deps = [
++        ":str_format",
++        "//absl/container:compressed_tuple",
++        "//absl/container:fixed_array",
++        "//absl/container:inlined_vector",
++        "//absl/container:layout",
++    ],
++)
++
++cc_library(
++    name = "str_format",
++    linkopts = ["-labsl_str_format_internal"],
++    deps = [
++        ":strings",
++        "//absl/functional:function_ref",
++        "//absl/numeric:representation",
++        "//absl/types:optional",
++        "//absl/types:span",
++    ],
++)
++
++cc_library(
++    name = "string_view",
++    deps = [
++        ":strings",
++        "//absl/base:nullability",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.synchronization.BUILD b/third_party/xla/third_party/absl/system.absl.synchronization.BUILD
+new file mode 100644
+index 0000000000..b47309deb3
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.synchronization.BUILD
+@@ -0,0 +1,51 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++# Internal data structure for efficiently detecting mutex dependency cycles
++cc_library(
++    name = "graphcycles_internal",
++    linkopts = ["-labsl_graphcycles_internal"],
++    visibility = [
++        "//absl:__subpackages__",
++    ],
++    deps = [
++        "//absl/base",
++        "//absl/base:malloc_internal",
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "kernel_timeout_internal",
++    visibility = [
++    ],
++    deps = [
++        "//absl/base",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:raw_logging_internal",
++        "//absl/time",
++    ],
++)
++
++cc_library(
++    name = "synchronization",
++    linkopts = [
++        "-labsl_synchronization",
++        "-labsl_kernel_timeout_internal",
++        "-pthread",
++    ],
++    deps = [
++        ":graphcycles_internal",
++        ":kernel_timeout_internal",
++        "//absl/base",
++        "//absl/base:atomic_hook",
++        "//absl/base:dynamic_annotations",
++        "//absl/base:malloc_internal",
++        "//absl/base:raw_logging_internal",
++        "//absl/debugging:stacktrace",
++        "//absl/debugging:symbolize",
++        "//absl/time",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.time.BUILD b/third_party/xla/third_party/absl/system.absl.time.BUILD
+new file mode 100644
+index 0000000000..fe295c3943
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.time.BUILD
+@@ -0,0 +1,18 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "time",
++    linkopts = [
++        "-labsl_time",
++        "-labsl_civil_time",
++        "-labsl_time_zone",
++    ],
++    deps = [
++        "//absl/base",
++        "//absl/base:raw_logging_internal",
++        "//absl/numeric:int128",
++        "//absl/strings",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.types.BUILD b/third_party/xla/third_party/absl/system.absl.types.BUILD
+new file mode 100644
+index 0000000000..623c0e9612
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.types.BUILD
+@@ -0,0 +1,57 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "any",
++    deps = [
++        ":bad_any_cast",
++    ],
++)
++
++cc_library(
++    name = "bad_any_cast",
++    linkopts = ["-labsl_bad_any_cast_impl"],
++)
++
++cc_library(
++    name = "span",
++    deps = [
++        "//absl/base:throw_delegate",
++    ],
++)
++
++cc_library(
++    name = "optional",
++    deps = [
++        ":bad_optional_access",
++    ],
++)
++
++cc_library(
++    name = "bad_optional_access",
++    deps = [
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "bad_variant_access",
++    deps = [
++        "//absl/base:raw_logging_internal",
++    ],
++)
++
++cc_library(
++    name = "variant",
++    deps = [
++        ":bad_variant_access",
++    ],
++)
++
++cc_library(
++    name = "compare",
++    deps = [
++        "//absl/meta:type_traits",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.utility.BUILD b/third_party/xla/third_party/absl/system.absl.utility.BUILD
+new file mode 100644
+index 0000000000..e15049e261
+--- /dev/null
++++ b/third_party/xla/third_party/absl/system.absl.utility.BUILD
+@@ -0,0 +1,6 @@
++load("@rules_cc//cc:defs.bzl", "cc_library")
++
++cc_library(
++    name = "utility",
++    visibility = ["//visibility:public"],
++)
+diff --git a/third_party/xla/third_party/absl/workspace.bzl b/third_party/xla/third_party/absl/workspace.bzl
+index bd41a8ac0f..4ce6efd4c4 100644
+--- a/third_party/xla/third_party/absl/workspace.bzl
++++ b/third_party/xla/third_party/absl/workspace.bzl
+@@ -26,9 +26,38 @@ def repo():
+     ABSL_SHA256 = "6e1aee535473414164bf83e4ebc40240dec71a4701f8a642d906e95bea1aea0c"
+     # LINT.ThenChange(//tensorflow/lite/tools/cmake/modules/abseil-cpp.cmake)
+ 
++    SYS_DIRS = [
++        "algorithm",
++        "base",
++        "cleanup",
++        "container",
++        "crc",
++        "debugging",
++        "flags",
++        "functional",
++        "hash",
++        "log",
++        "memory",
++        "meta",
++        "numeric",
++        "random",
++        "status",
++        "strings",
++        "synchronization",
++        "time",
++        "types",
++        "utility",
++    ]
++    SYS_LINKS = {
++        "//third_party/absl:system.absl.{name}.BUILD".format(name = n): "absl/{name}/BUILD.bazel".format(name = n)
++        for n in SYS_DIRS
++    }
++
+     tf_http_archive(
+         name = "com_google_absl",
+         sha256 = ABSL_SHA256,
++        system_build_file = "//third_party/absl:system.BUILD",
++        system_link_files = SYS_LINKS,
+         strip_prefix = "abseil-cpp-{commit}".format(commit = ABSL_COMMIT),
+         urls = tf_mirror_urls("https://github.com/abseil/abseil-cpp/archive/{commit}.tar.gz".format(commit = ABSL_COMMIT)),
+         patch_file = [

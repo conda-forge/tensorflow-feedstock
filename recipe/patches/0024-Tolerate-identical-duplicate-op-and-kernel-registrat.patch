@@ -28,18 +28,23 @@ Mirrors the OpRegistry/PlatformObjectRegistry duplicate-tolerance patches.
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 ---
+ tensorflow/core/framework/op.cc        | 41 ++++++++++++++++++++++----
+ tensorflow/core/framework/op_kernel.cc | 15 ++++++++++
+ 2 files changed, 51 insertions(+), 5 deletions(-)
+
 diff --git a/tensorflow/core/framework/op.cc b/tensorflow/core/framework/op.cc
-index 7688578d..6afe25ad 100644
+index 6a5b4b1701..179b6f401c 100644
 --- a/tensorflow/core/framework/op.cc
 +++ b/tensorflow/core/framework/op.cc
-@@ -239,10 +239,41 @@ absl::Status OpRegistry::RegisterAlreadyLocked(
+@@ -241,11 +241,42 @@ absl::Status OpRegistry::RegisterAlreadyLocked(
    if (s.ok()) {
      s = ValidateOpDef(op_reg_data->op_def);
    }
 -  if (s.ok() &&
 -      !registry_.try_emplace(op_reg_data->op_def.name(), std::move(op_reg_data))
 -           .second) {
--    s = errors::AlreadyExists("Op with name ", op_reg_data->op_def.name());
+-    s = absl::AlreadyExistsError(
+-        absl::StrCat("Op with name ", op_reg_data->op_def.name()));
 +  // conda-forge tensorflow-feedstock: tolerate duplicate op registrations
 +  // when the OpDef being re-registered is identical to the one already in
 +  // the registry. With conda's systemlib build a process can load multiple
@@ -63,7 +68,8 @@ index 7688578d..6afe25ad 100644
 +      if (OpDefEqual(op_reg_data->op_def, it->second->op_def)) {
 +        silently_accepted_duplicate = true;
 +      } else {
-+        s = errors::AlreadyExists("Op with name ", op_reg_data->op_def.name());
++        s = absl::AlreadyExistsError(
++            absl::StrCat("Op with name ", op_reg_data->op_def.name()));
 +      }
 +    } else {
 +      registry_.try_emplace(op_reg_data->op_def.name(),
@@ -78,9 +84,11 @@ index 7688578d..6afe25ad 100644
    }
    absl::Status watcher_status = s;
    if (watcher_) {
+diff --git a/tensorflow/core/framework/op_kernel.cc b/tensorflow/core/framework/op_kernel.cc
+index 3abc1bacb0..8893d05d62 100644
 --- a/tensorflow/core/framework/op_kernel.cc
 +++ b/tensorflow/core/framework/op_kernel.cc
-@@ -1359,6 +1359,21 @@
+@@ -1411,6 +1411,21 @@ void OpKernelRegistrar::InitInternal(const KernelDef* kernel_def,
    auto global_registry =
        reinterpret_cast<KernelRegistry*>(GlobalKernelRegistry());
    mutex_lock l(global_registry->mu);

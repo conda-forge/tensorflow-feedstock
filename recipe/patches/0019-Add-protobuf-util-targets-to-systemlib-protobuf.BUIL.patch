@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Mark Harfouche <mark.harfouche@gmail.com>
-Date: Fri, 16 May 2026 00:00:00 -0400
+Date: Sat, 16 May 2026 00:00:00 -0400
 Subject: [PATCH] Add protobuf util targets to systemlib protobuf.BUILD
 
 Declare the protobuf utility targets (field_mask_util, differencer,
@@ -8,11 +8,14 @@ json_util, delimited_message_util, type_resolver) and well_known_protos
 that TF 2.21.0/XLA reference but the systemlib protobuf.BUILD lacked,
 aliasing the cc_libraries to :protobuf since the code ships in libprotobuf.
 ---
+ third_party/systemlibs/protobuf.BUILD | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
 diff --git a/third_party/systemlibs/protobuf.BUILD b/third_party/systemlibs/protobuf.BUILD
-index d8505db..497cde0 100644
+index dad015aaf9..6fb3879118 100644
 --- a/third_party/systemlibs/protobuf.BUILD
 +++ b/third_party/systemlibs/protobuf.BUILD
-@@ -134,3 +134,23 @@ py_library(
+@@ -149,3 +149,23 @@ py_library(
      actual = ":cc_wkt_protos",
      visibility = ["//visibility:public"],
  ) for proto in WELL_KNOWN_PROTO_MAP.items()]

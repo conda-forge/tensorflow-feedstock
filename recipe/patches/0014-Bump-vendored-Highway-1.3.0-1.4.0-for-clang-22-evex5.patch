@@ -28,12 +28,48 @@ file shifted around it. Ported it to the same hunks against 1.4.0's
 actual BUILD content (same transformation, verified by hand against the
 1.4.0 release tarball); no functional change from the original intent.
 ---
+ third_party/com_google_highway/build.patch   | 15 ++++++++++++---
+ third_party/com_google_highway/workspace.bzl |  6 +++---
+ 2 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/third_party/com_google_highway/build.patch b/third_party/com_google_highway/build.patch
+index d8c58c8fe4..3f9b421c3f 100644
+--- a/third_party/com_google_highway/build.patch
++++ b/third_party/com_google_highway/build.patch
+@@ -1,13 +1,22 @@
+ diff --git a/BUILD b/BUILD
+-index ef49b2d..1710abc 100644
+ --- a/BUILD
+ +++ b/BUILD
+-@@ -157,1 +155,5 @@ cc_library(
++@@ -155,7 +155,11 @@
++         "hwy/detect_compiler_arch.h",  # private
++         "hwy/print.h",
++         "hwy/x86_cpuid.h",
+ +        "hwy/highway.h",  # public
+ +        "hwy/foreach_target.h",  # public
+      ],
+ +    include_prefix = "third_party/highway",
+ +    includes = ["."],
+-@@ -169,2 +173,0 @@ cc_library(
++     compatible_with = [],
++     copts = COPTS,
++     defines = DEFINES,
++@@ -168,6 +172,4 @@
++         "hwy/per_target.cc",
++         # End of list
+ -        "hwy/highway.h",  # public
+ -        "hwy/foreach_target.h",  # public
++         "hwy/per_target.h",  # public
++         "hwy/print-inl.h",  # public
+diff --git a/third_party/com_google_highway/workspace.bzl b/third_party/com_google_highway/workspace.bzl
+index 91042dddc4..bed95ed693 100644
 --- a/third_party/com_google_highway/workspace.bzl
 +++ b/third_party/com_google_highway/workspace.bzl
-@@ -5,8 +5,8 @@ load("//third_party:repo.bzl", "tf_http_archive", "tf_mirror_urls")
+@@ -20,9 +20,9 @@ load("//third_party:repo.bzl", "tf_http_archive", "tf_mirror_urls")
  def repo():
      tf_http_archive(
-         name = "com_google_highway",
+         name = "highway",
 -        strip_prefix = "highway-1.3.0",
 -        sha256 = "07b3c1ba2c1096878a85a31a5b9b3757427af963b1141ca904db2f9f4afe0bc2",
 -        urls = tf_mirror_urls("https://github.com/google/highway/archive/refs/tags/1.3.0.tar.gz"),
@@ -41,42 +77,5 @@ actual BUILD content (same transformation, verified by hand against the
 +        sha256 = "e72241ac9524bb653ae52ced768b508045d4438726a303f10181a38f764a453c",
 +        urls = tf_mirror_urls("https://github.com/google/highway/archive/refs/tags/1.4.0.tar.gz"),
          patch_file = ["//third_party/com_google_highway:build.patch"],
-     )
---- a/third_party/com_google_highway/build.patch
-+++ b/third_party/com_google_highway/build.patch
-@@ -1,13 +1,22 @@
--diff --git a/BUILD b/BUILD
--index ef49b2d..1710abc 100644
----- a/BUILD
--+++ b/BUILD
--@@ -157,1 +155,5 @@ cc_library(
--+        "hwy/highway.h",  # public
--+        "hwy/foreach_target.h",  # public
--     ],
--+    include_prefix = "third_party/highway",
--+    includes = ["."],
--@@ -169,2 +173,0 @@ cc_library(
---        "hwy/highway.h",  # public
---        "hwy/foreach_target.h",  # public
-+diff --git a/BUILD b/BUILD
-+--- a/BUILD
-++++ b/BUILD
-+@@ -155,7 +155,11 @@
-+         "hwy/detect_compiler_arch.h",  # private
-+         "hwy/print.h",
-+         "hwy/x86_cpuid.h",
-++        "hwy/highway.h",  # public
-++        "hwy/foreach_target.h",  # public
-+     ],
-++    include_prefix = "third_party/highway",
-++    includes = ["."],
-+     compatible_with = [],
-+     copts = COPTS,
-+     defines = DEFINES,
-+@@ -168,6 +172,4 @@
-+         "hwy/per_target.cc",
-+         # End of list
-+-        "hwy/highway.h",  # public
-+-        "hwy/foreach_target.h",  # public
-+         "hwy/per_target.h",  # public
-+         "hwy/print-inl.h",  # public
+         repo_mapping = {
+             "@com_google_highway": "@highway",
