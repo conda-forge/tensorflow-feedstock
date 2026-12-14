@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Mon, 14 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Add the zlib-ng and arena targets to the zlib and protobuf systemlibs
+
+TF 2.22.0 depends on two targets that its bundled BUILD files provide but
+the zlib and protobuf systemlibs do not:
+
+- LLVM's Bazel overlay depends on @llvm_zlib//:zlib-ng, and XLA maps
+  @llvm_zlib to @zlib. The bundled zlib.BUILD aliases zlib-ng to :zlib.
+- xla/service/gpu:gpu_aot_compilation_result depends on
+  @com_google_protobuf//:arena, which XLA's protobuf_arena.patch adds to
+  the bundled protobuf.
+
+Analysis fails with "no such target '@@zlib//:zlib-ng'" on CPU builds and
+"no such target '@@com_google_protobuf//:arena'" on CUDA builds. Add both
+as aliases: zlib-ng to :zlib, and arena to :protobuf, since the arena code
+ships in the system libprotobuf.
+---
+ third_party/systemlibs/protobuf.BUILD |    8 ++++++++
+ third_party/systemlibs/zlib.BUILD     |    7 +++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/third_party/systemlibs/protobuf.BUILD b/third_party/systemlibs/protobuf.BUILD
+index 6fb3879118..d4e359c7a5 100644
+--- a/third_party/systemlibs/protobuf.BUILD
++++ b/third_party/systemlibs/protobuf.BUILD
+@@ -164,6 +164,14 @@ py_library(
+     "type_resolver",
+ ]]
+ 
++# XLA's protobuf_arena.patch adds //:arena to the bundled protobuf; the arena
++# code also ships inside the system libprotobuf.
++alias(
++    name = "arena",
++    actual = ":protobuf",
++    visibility = ["//visibility:public"],
++)
++
+ filegroup(
+     name = "well_known_protos",
+     srcs = [":link_proto_files"],
+diff --git a/third_party/systemlibs/zlib.BUILD b/third_party/systemlibs/zlib.BUILD
+index 8b9a2926ac..f70673bde1 100644
+--- a/third_party/systemlibs/zlib.BUILD
++++ b/third_party/systemlibs/zlib.BUILD
+@@ -25,3 +25,10 @@ cc_library(
+     linkopts = ["-lz"],
+     visibility = ["//visibility:public"],
+ )
++
++# LLVM depends on @llvm_zlib//:zlib-ng, which XLA maps to @zlib.
++alias(
++    name = "zlib-ng",
++    actual = ":zlib",
++    visibility = ["//visibility:public"],
++)

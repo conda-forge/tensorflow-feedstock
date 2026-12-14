@@ -95,6 +95,9 @@ source:
       # XLA/TSL in TF 2.22.0 use absl/status:status_macros and a few other
       # abseil targets the systemlib abseil overlay lacks; add them.
       - patches/0029-Add-the-abseil-targets-TF-2.22.0-needs-to-the-systemlib.patch
+      # LLVM needs @zlib//:zlib-ng and XLA's GPU code @com_google_protobuf//:arena;
+      # TF's bundled zlib/protobuf provide them, the systemlibs did not.
+      - patches/0030-Add-the-zlib-ng-and-arena-targets-to-the-systemlibs.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}
