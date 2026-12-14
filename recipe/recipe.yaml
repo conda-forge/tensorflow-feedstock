@@ -92,6 +92,9 @@ source:
       # systemlib protobuf overlay (mirroring protobuf v27.0's native-backed
       # bazel/ layer) and break the proto_library shim's load cycle.
       - patches/0028-Support-rules_proto-7-in-the-protobuf-systemlib.patch
+      # XLA/TSL in TF 2.22.0 use absl/status:status_macros and a few other
+      # abseil targets the systemlib abseil overlay lacks; add them.
+      - patches/0029-Add-the-abseil-targets-TF-2.22.0-needs-to-the-systemlib.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}

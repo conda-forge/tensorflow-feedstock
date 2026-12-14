@@ -266,6 +266,17 @@ if [[ ${cuda_compiler_version} != "None" ]]; then
         export LOCAL_CUDNN_PATH="${PREFIX}"
         export LOCAL_NCCL_PATH="${PREFIX}"
 
+        # rules_ml_toolchain expects an nvml redist directory for local CUDA builds.
+        # Conda packages only provide the NVML stub library, so expose the target root
+        # under the expected name to satisfy the repository rule on clean builds.
+        # (Copied from jaxlib-feedstock. TF 2.22.0 now fetches @cuda_nvml while
+        # evaluating the WORKSPACE, whose local source_dirs include "nvml"; its
+        # BUILD template only uses include/nvml.h and lib/stubs/, so this
+        # self-symlink is never traversed.)
+        if [[ ! -e "${LOCAL_CUDA_PATH}/nvml" ]]; then
+          ln -s . "${LOCAL_CUDA_PATH}/nvml"
+        fi
+
         # hmaarrfk -- 2023/12/30
         # This logic should be safe to keep in even when the underlying issue is resolved
         # xref: https://github.com/conda-forge/cuda-nvcc-impl-feedstock/issues/9
