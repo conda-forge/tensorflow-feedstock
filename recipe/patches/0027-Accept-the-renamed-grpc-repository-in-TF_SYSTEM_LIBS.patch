@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Mon, 14 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Accept the renamed grpc repository in TF_SYSTEM_LIBS
+
+TF 2.22.0 renamed the gRPC repository from @com_github_grpc_grpc to
+@grpc. tf_http_archive picks the system library by matching the
+repository name against TF_SYSTEM_LIBS, so the renamed repository only
+uses its system_build_file/system_link_files when "grpc" is listed;
+otherwise the vendored gRPC is fetched, which cannot be built against a
+systemized protobuf. syslibs_configure rejects names missing from
+VALID_LIBS ("Invalid system lib set: grpc"), so add the new name. Keep
+com_github_grpc_grpc: tensorflow.default.bzl still keys the system gRPC
+link options (-lgrpc++ -lgrpc -lgpr) on it.
+---
+ third_party/systemlibs/syslibs_configure.bzl |    1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/third_party/systemlibs/syslibs_configure.bzl b/third_party/systemlibs/syslibs_configure.bzl
+index 3c734e475f..ea2fd383dc 100644
+--- a/third_party/systemlibs/syslibs_configure.bzl
++++ b/third_party/systemlibs/syslibs_configure.bzl
+@@ -25,6 +25,7 @@ VALID_LIBS = [
+     "functools32_archive",
+     "gast_archive",
+     "gif",
++    "grpc",
+     "hwloc",
+     "icu",
+     "jsoncpp_git",

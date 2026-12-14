@@ -83,6 +83,15 @@ source:
       - patches/0025-XLA-use-select_k-stub-to-avoid-nvcc-12.9-cicc-crash.patch
       # snappy 1.3 made CompressionOptions(int) explicit; fix riegeli callers.
       - patches/0026-riegeli-fix-build-with-snappy-1.3.patch
+      # TF 2.22.0 renamed the gRPC repository @com_github_grpc_grpc -> @grpc;
+      # let TF_SYSTEM_LIBS name it (see build_common.sh), else the vendored
+      # gRPC is fetched instead of conda-forge's libgrpc.
+      - patches/0027-Accept-the-renamed-grpc-repository-in-TF_SYSTEM_LIBS.patch
+      # TF 2.22.0 moved to rules_proto 7.1.0, which loads
+      # @com_google_protobuf//bazel/{common,toolchains}; provide those in the
+      # systemlib protobuf overlay (mirroring protobuf v27.0's native-backed
+      # bazel/ layer) and break the proto_library shim's load cycle.
+      - patches/0028-Support-rules_proto-7-in-the-protobuf-systemlib.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}

@@ -69,6 +69,11 @@ export TF_PYTHON_VERSION=$PY_VER
 # com_github_googlecloudplatform_google_cloud_cpp
 # Needs c++17, try on linux
 #  com_googlesource_code_re2
+#
+# TF 2.22.0 renamed the gRPC repository com_github_grpc_grpc -> grpc, and
+# tf_http_archive only uses the system library when the repository's own name
+# is listed (patch 0027 lets syslibs_configure accept "grpc"). Keep both:
+# tensorflow.default.bzl still keys -lgrpc++/-lgrpc/-lgpr on the old name.
 export TF_SYSTEM_LIBS="
   astor_archive
   astunparse_archive
@@ -83,6 +88,7 @@ export TF_SYSTEM_LIBS="
   flatbuffers
   gast_archive
   gif
+  grpc
   icu
   libjpeg_turbo
   org_sqlite
