@@ -74,11 +74,17 @@ export TF_PYTHON_VERSION=$PY_VER
 # tf_http_archive only uses the system library when the repository's own name
 # is listed (patch 0027 lets syslibs_configure accept "grpc"). Keep both:
 # tensorflow.default.bzl still keys -lgrpc++/-lgrpc/-lgpr on the old name.
+#
+# com_github_googlecloudplatform_google_cloud_cpp is deliberately NOT listed:
+# TF 2.22.0's new tf_system_libs_linkopts() (tensorflow.default.bzl) links
+# -lgoogle_cloud_cpp_{common,bigtable,storage} into libtensorflow_framework and
+# libtensorflow_cc whenever it is a system lib, and this recipe does not depend
+# on conda-forge's google-cloud-cpp, so the link fails. TF only needs that
+# repository's LICENSE (pip_package, lib_package), so let Bazel fetch it.
 export TF_SYSTEM_LIBS="
   astor_archive
   astunparse_archive
   boringssl
-  com_github_googlecloudplatform_google_cloud_cpp
   com_github_grpc_grpc
   com_google_absl
   com_google_protobuf
@@ -204,6 +210,38 @@ if [[ ${cuda_compiler_version} != "None" ]]; then
         -e 's/^  friend iterator;/  template <typename N1, typename R1, typename P1> friend class btree_iterator;/' \
         -e '/^  friend const_iterator;/d' \
         "${_btree_h}"
+    fi
+
+    # GCC 15's libstdc++ implements std::__or_/__and_ with the overloaded
+    # helpers __detail::__or_fn/__and_fn, which are implicitly __host__, so
+    # clang 22 rejects them once a device function instantiates a trait built
+    # on them ("no matching function for call to '__or_fn' ... call to __host__
+    # function from __device__ function", e.g. via absl::bit_cast's
+    # is_trivially_copyable check in XLA's buffer_debug_float_check kernel).
+    # Mark them __host__ __device__ in the build compiler's copy. Copied from
+    # jaxlib-feedstock; the guard keeps the repeated build_common.sh runs from
+    # stacking the attributes.
+    GCC_TYPE_TRAITS=$(find ${BUILD_PREFIX}/lib/gcc -name type_traits -not -path "*/experimental/*" -not -path "*/tr1/*" -not -path "*/tr2/*" -print 2>/dev/null | head -1) || :
+    if [[ ! -f "${GCC_TYPE_TRAITS}" ]]; then
+      echo "GCC type_traits not found at ${BUILD_PREFIX}/lib/gcc"
+    elif ! grep -q '__attribute__((device)) auto __or_fn' "${GCC_TYPE_TRAITS}"; then
+      echo "Patching GCC type_traits: ${GCC_TYPE_TRAITS}"
+      sed -i 's/auto __or_fn(int)/__attribute__((host)) __attribute__((device)) auto __or_fn(int)/g' "${GCC_TYPE_TRAITS}"
+      sed -i 's/auto __or_fn(\.\.\.)/__attribute__((host)) __attribute__((device)) auto __or_fn(...)/g' "${GCC_TYPE_TRAITS}"
+      sed -i 's/auto __and_fn(int)/__attribute__((host)) __attribute__((device)) auto __and_fn(int)/g' "${GCC_TYPE_TRAITS}"
+      sed -i 's/auto __and_fn(\.\.\.)/__attribute__((host)) __attribute__((device)) auto __and_fn(...)/g' "${GCC_TYPE_TRAITS}"
+    fi
+
+    # NCCL 2.32's device headers use the GNU `typeof` keyword (efa-dp-direct's
+    # efa_cuda_dp_impl.cuh, gin_gpi_device_host_common.h), which TF's
+    # -std=c++17 does not provide: XLA's NCCL device kernels fail with "use of
+    # undeclared identifier 'typeof'". jaxlib-feedstock switches its target
+    # config to gnu++20, but TF also builds these kernels for the exec
+    # configuration ([for tool]), so spell it `__typeof__` instead, which GCC
+    # and clang accept with the same meaning in every language mode. Idempotent:
+    # grep -w does not match the typeof inside __typeof__.
+    if [[ -d "${PREFIX}/include/nccl_device" ]]; then
+      grep -rlw --null typeof "${PREFIX}/include/nccl_device" | xargs -0 -r sed -i 's/\btypeof\b/__typeof__/g'
     fi
 
     export TF_NEED_CUDA=1
