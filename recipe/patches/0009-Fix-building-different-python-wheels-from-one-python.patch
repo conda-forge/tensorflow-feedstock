@@ -4,15 +4,23 @@ Date: Wed, 6 Aug 2025 17:50:08 +0000
 Subject: [PATCH] Fix building different python wheels from one python
 
 ---
- tensorflow/tools/pip_package/build_pip_package.py | 11 ++++++++++-
+ tensorflow/tools/pip_package/build_pip_package.py | 12 +++++++++++-
  tensorflow/tools/pip_package/utils/tf_wheel.bzl   |  1 +
- 2 files changed, 11 insertions(+), 1 deletion(-)
+ 2 files changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/tensorflow/tools/pip_package/build_pip_package.py b/tensorflow/tools/pip_package/build_pip_package.py
-index 680f7745a1..acdd4106ed 100644
+index 680f7745a1..867531be76 100644
 --- a/tensorflow/tools/pip_package/build_pip_package.py
 +++ b/tensorflow/tools/pip_package/build_pip_package.py
-@@ -78,6 +78,9 @@ def parse_args() -> argparse.Namespace:
+@@ -25,6 +25,7 @@ To not break the TF API, we pretend that it's still part of the it.
+ """
+ 
+ import argparse
++import glob
+ import json
+ import os
+ import shutil
+@@ -78,6 +79,9 @@ def parse_args() -> argparse.Namespace:
        required=True,
        help="Platform name to be passed to setup.py",
    )
@@ -22,7 +30,7 @@ index 680f7745a1..acdd4106ed 100644
    parser.add_argument(
        "--headers", help="header files for the wheel", action="append"
    )
-@@ -442,6 +445,7 @@ def build_wheel(
+@@ -442,6 +446,7 @@ def build_wheel(
      project_name: str,
      platform: str,
      collab: str = False,
@@ -30,7 +38,7 @@ index 680f7745a1..acdd4106ed 100644
  ) -> None:
    """Build the wheel in the target directory.
  
-@@ -474,13 +478,17 @@ def build_wheel(
+@@ -474,13 +479,17 @@ def build_wheel(
            sys.executable,
            "tensorflow/tools/pip_package/setup.py",
            "bdist_wheel",
@@ -49,7 +57,7 @@ index 680f7745a1..acdd4106ed 100644
  
  
  if __name__ == "__main__":
-@@ -502,6 +510,7 @@ if __name__ == "__main__":
+@@ -502,6 +511,7 @@ if __name__ == "__main__":
          args.project_name,
          args.platform,
          args.collab,
