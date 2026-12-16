@@ -575,7 +575,16 @@ if [[ ! -f "${SRC_DIR}/libtensorflow_built" ]]; then
   # Python-independent, so this runs once (guarded by the libtensorflow_built
   # marker created at the end of build.sh).
   sed -i -e "/USE_PYWRAP_RULES/d" .bazelrc
-  bazel ${BAZEL_OPTS} build ${LIBTF_TARGET}
+  # --keep_going: after a failed action keep building everything that does
+  # not depend on it, so one CI run reports every failure of this pass (a
+  # successful build is unaffected).
+  touch "${SRC_DIR}/.libtensorflow_pass_start"
+  if ! bazel ${BAZEL_OPTS} build --keep_going ${LIBTF_TARGET}; then
+    if [[ "${target_platform}" == osx-* ]]; then
+      bash "${RECIPE_DIR}/print_crashed_build_tools.sh" "${SRC_DIR}/.libtensorflow_pass_start" || true
+    fi
+    exit 1
+  fi
 
   # Build libtensorflow(_cc)
   mkdir -p ${PREFIX}/lib
