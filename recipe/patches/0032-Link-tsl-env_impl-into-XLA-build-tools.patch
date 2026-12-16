@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Link tsl env_impl into XLA's plain cc_binary build tools
+
+//xla/tsl/platform:env adds :env_impl, which defines tsl::Env::Default(),
+only through if_static. In the libtensorflow build (no pywrap rules,
+framework_shared_object=true) plain cc_binary tools that use it therefore
+fail to link with an undefined reference to tsl::Env::Default(). Two such
+tools run during that build:
+
+- //xla/tsl/util:filewrapper, the cc_embed_data tool, calls it directly.
+- //xla/codegen/intrinsic/cpp:embed_bitcode, the cc_ir_header tool, gets
+  it from //xla:util's ScopedLoggingTimer.
+
+Neither links libtensorflow_framework, so link env_impl into both
+directly, as xla_cc_binary does for its binaries.
+---
+ third_party/xla/xla/codegen/intrinsic/cpp/BUILD | 3 +++
+ third_party/xla/xla/tsl/util/BUILD              | 5 +++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/third_party/xla/xla/codegen/intrinsic/cpp/BUILD b/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
+index 6cdaf86a19..bf0c51c4a0 100644
+--- a/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
++++ b/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
+@@ -65,6 +65,9 @@ cc_binary(
+         "TF_LLVM_X86_AVAILABLE=1",
+     ]),
+     deps = [
++        # //xla:util (via embedded_constant_buffers) calls tsl::Env::Default();
++        # link env_impl directly, see //xla/tsl/util:filewrapper.
++        "//xla/tsl/platform:env_impl",
+         "//xla/util:embedded_constant_buffers",
+         "@com_google_absl//absl/status:statusor",
+         "@com_google_absl//absl/types:span",
+diff --git a/third_party/xla/xla/tsl/util/BUILD b/third_party/xla/xla/tsl/util/BUILD
+index f26388be5d..ecd763a2f6 100644
+--- a/third_party/xla/xla/tsl/util/BUILD
++++ b/third_party/xla/xla/tsl/util/BUILD
+@@ -487,6 +487,11 @@ cc_binary(
+     data = ["file_toc.h"],
+     deps = [
+         "//xla/tsl/platform:env",
++        # :env adds :env_impl (tsl::Env::Default) only via if_static, so a
++        # framework_shared_object build drops it. This tool does not link
++        # libtensorflow_framework, so link env_impl directly, as
++        # xla_cc_binary does.
++        "//xla/tsl/platform:env_impl",
+         "//xla/tsl/platform:errors",
+         "@com_google_absl//absl/container:flat_hash_map",
+         "@com_google_absl//absl/flags:flag",
