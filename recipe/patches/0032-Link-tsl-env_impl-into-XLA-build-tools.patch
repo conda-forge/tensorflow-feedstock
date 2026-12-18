@@ -14,26 +14,33 @@ tools run during that build:
   it from //xla:util's ScopedLoggingTimer.
 
 Neither links libtensorflow_framework, so link env_impl into both
-directly, as xla_cc_binary does for its binaries.
+directly, as xla_cc_binary does for its binaries. In embed_bitcode it is
+listed after embedded_constant_buffers: Bazel links the static libraries
+in the order of the deps, and GNU ld only extracts an archive member for
+a symbol that is already undefined when it reaches that archive, so
+libenv_impl.a must come after libutil.a.
 ---
- third_party/xla/xla/codegen/intrinsic/cpp/BUILD | 3 +++
+ third_party/xla/xla/codegen/intrinsic/cpp/BUILD | 6 ++++++
  third_party/xla/xla/tsl/util/BUILD              | 5 +++++
- 2 files changed, 8 insertions(+)
+ 2 files changed, 11 insertions(+)
 
 diff --git a/third_party/xla/xla/codegen/intrinsic/cpp/BUILD b/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
-index 6cdaf86a19..bf0c51c4a0 100644
+index 6cdaf86a19..7a0db4d7ec 100644
 --- a/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
 +++ b/third_party/xla/xla/codegen/intrinsic/cpp/BUILD
-@@ -65,6 +65,9 @@ cc_binary(
-         "TF_LLVM_X86_AVAILABLE=1",
+@@ -66,6 +66,12 @@ cc_binary(
      ]),
      deps = [
-+        # //xla:util (via embedded_constant_buffers) calls tsl::Env::Default();
-+        # link env_impl directly, see //xla/tsl/util:filewrapper.
-+        "//xla/tsl/platform:env_impl",
          "//xla/util:embedded_constant_buffers",
++        # //xla:util (via embedded_constant_buffers) calls tsl::Env::Default();
++        # link env_impl directly, see //xla/tsl/util:filewrapper. Keep it after
++        # embedded_constant_buffers: static libraries are linked in the order
++        # the deps are listed, and GNU ld takes an archive member only for a
++        # symbol that is already undefined when it reaches that archive.
++        "//xla/tsl/platform:env_impl",
          "@com_google_absl//absl/status:statusor",
          "@com_google_absl//absl/types:span",
+         "@llvm-project//llvm:AArch64CodeGen",
 diff --git a/third_party/xla/xla/tsl/util/BUILD b/third_party/xla/xla/tsl/util/BUILD
 index f26388be5d..ecd763a2f6 100644
 --- a/third_party/xla/xla/tsl/util/BUILD

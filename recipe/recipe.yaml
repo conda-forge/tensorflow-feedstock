@@ -102,10 +102,12 @@ source:
       # targets must declare the new tsl monitoring label_array_utils.h, XLA's
       # filewrapper and embed_bitcode tools must link tsl::Env::Default()
       # themselves, and libtensorflow_framework must include the new
-      # saved_model singleprint_impl.
+      # saved_model singleprint_impl, and link gpu_id_impl, full_type_util and
+      # kernel_shape_util whole (2.22's link order drops objects of theirs).
       - patches/0031-Declare-tsl-monitoring-label_array_utils-on-core-lib.patch
       - patches/0032-Link-tsl-env_impl-into-XLA-build-tools.patch
       - patches/0033-Link-saved_model-singleprint_impl-into-libtensorflow_framework.patch
+      - patches/0034-Link-gpu_id_impl-full_type_util-kernel_shape_util-into-libtensorflow_framework.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}

@@ -578,11 +578,13 @@ if [[ ! -f "${SRC_DIR}/libtensorflow_built" ]]; then
   # --keep_going: after a failed action keep building everything that does
   # not depend on it, so one CI run reports every failure of this pass (a
   # successful build is unaffected).
-  touch "${SRC_DIR}/.libtensorflow_pass_start"
-  if ! bazel ${BAZEL_OPTS} build --keep_going ${LIBTF_TARGET}; then
-    if [[ "${target_platform}" == osx-* ]]; then
-      bash "${RECIPE_DIR}/print_crashed_build_tools.sh" "${SRC_DIR}/.libtensorflow_pass_start" || true
-    fi
+  libtf_status=0
+  bazel ${BAZEL_OPTS} build --keep_going ${LIBTF_TARGET} || libtf_status=$?
+  # List the TF symbols libtensorflow_framework (or, on macOS, an op-gen tool)
+  # leaves unresolved. Also after a successful pass: with CUDA's lazy binding
+  # the tools can run on an incomplete library. Prints only.
+  bash "${RECIPE_DIR}/print_unresolved_tf_symbols.sh" || true
+  if [[ "${libtf_status}" != 0 ]]; then
     exit 1
   fi
 
