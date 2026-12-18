@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Link gpu_id_impl, full_type_util, kernel_shape_util into
+ libtensorflow_framework
+
+In the libtensorflow build (no pywrap rules, framework_shared_object=true)
+libtensorflow_framework links its roots whole and the rest of its
+dependencies as ordinary static libraries, from which the linker takes
+an object only to resolve a symbol that is already undefined (with GNU
+ld, undefined when it reaches the archive). Many users of the framework
+depend only on hub targets that leave the implementations out of this
+build, so whether an implementation object that nothing earlier in the
+link references gets in depends on the link order.
+
+TF 2.21's library had GpuIdManager::TfToPlatformDeviceId(),
+GetWindowedOutputSizeVerbose() and the full_type:: inference functions
+(ReplicateInput(), ContainerMap(), ...); 2.22's lost the objects that
+define them, gpu_id_manager.cc, kernel_shape_util.cc and
+full_type_inference_util.cc. As a result:
+
+- the op-gen tools fail to start on Linux with a symbol lookup error for
+  TfToPlatformDeviceId(), which the library itself references;
+- the array, math, nn and other op libraries use the full_type::
+  functions or GetWindowedOutputSizeVerbose(), so their op-gen tools
+  fail to link on Linux; on macOS, where -undefined dynamic_lookup
+  defers missing symbols to run time, those that call the full_type::
+  functions when they register their ops crash at startup.
+
+Make the three libraries roots, so they are linked whole and exported.
+full_type_util is a root of libtensorflow_cc as well, and
+cc_shared_library refuses a root that a dynamic dependency already
+exports, so drop it there: libtensorflow_cc then uses the copy in
+libtensorflow_framework, as it already does for the other two.
+kernel_shape_util has to be visible to //tensorflow for this.
+
+The wheel build (pywrap rules) is not affected: its library filters
+give each library to the first filter whose dependencies include it,
+libtensorflow_framework's, and all three are already dependencies of
+its roots.
+---
+ tensorflow/BUILD                | 12 +++++++++++-
+ tensorflow/core/framework/BUILD |  2 ++
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/tensorflow/BUILD b/tensorflow/BUILD
+index 4c0ffc7ada..fa4006512e 100644
+--- a/tensorflow/BUILD
++++ b/tensorflow/BUILD
+@@ -1207,6 +1207,15 @@ tf_cc_shared_library(
+         "//tensorflow/core/common_runtime/pluggable_device:pluggable_device_runtime_impl",
+         "//tensorflow/core:framework_internal_impl",
+         "//tensorflow/core/framework:tensor",
++        # The op libraries, libtensorflow_cc and this library itself need
++        # symbols from these. As ordinary archives, a linker takes from them
++        # only objects that resolve a symbol already undefined (with GNU ld,
++        # undefined when it reaches the archive), and 2.22 lost
++        # gpu_id_manager.cc, kernel_shape_util.cc and
++        # full_type_inference_util.cc that way. Link them whole.
++        "//tensorflow/core/common_runtime/gpu:gpu_id_impl",
++        "//tensorflow/core/framework:full_type_util",
++        "//tensorflow/core/framework:kernel_shape_util",
+         "//tensorflow/core/grappler/optimizers:custom_graph_optimizer_registry_impl",
+         "//tensorflow/core:lib_internal_impl",
+         "//tensorflow/core/profiler:profiler_impl",
+@@ -1389,7 +1398,8 @@ tf_cc_shared_library(
+         "//tensorflow/core/data/service:server_lib",
+         "//tensorflow/core/debug",
+         "//tensorflow/core/distributed_runtime:server_lib",
+-        "//tensorflow/core/framework:full_type_util",
++        # //tensorflow/core/framework:full_type_util is a root of, and exported
++        # by, :tensorflow_framework.
+         "//tensorflow/core/function/runtime_client:runtime_client_cc",
+         "//tensorflow/core/grappler/clusters:cluster",
+         "//tensorflow/core/grappler/clusters:single_machine",
+diff --git a/tensorflow/core/framework/BUILD b/tensorflow/core/framework/BUILD
+index 35785f02ee..4abca1d685 100644
+--- a/tensorflow/core/framework/BUILD
++++ b/tensorflow/core/framework/BUILD
+@@ -960,6 +960,8 @@ cc_library(
+     name = "kernel_shape_util",
+     srcs = ["kernel_shape_util.cc"],
+     hdrs = ["kernel_shape_util.h"],
++    # A root of //tensorflow:tensorflow_framework.
++    visibility = default_visibility + ["//tensorflow:__pkg__"],
+     deps = [
+         ":tensor",
+         ":tensor_shape",

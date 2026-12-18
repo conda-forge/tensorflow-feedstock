@@ -1,8 +1,8 @@
 schema_version: 1
 
 context:
-  version: "2.21.0"
-  build: 4
+  version: "2.22.0"
+  build: 0
   # Quite often libml_dtypes-headers and ml_dtypes diverge.
   # https://github.com/tensorflow/tensorflow/blob/v2.18.0/third_party/py/ml_dtypes/workspace.bzl
   libml_dtypes_version: "0.5.1"
@@ -15,88 +15,99 @@ recipe:
 
 source:
   - url: https://github.com/tensorflow/tensorflow/archive/refs/tags/v${{ version | replace(".rc", "-rc") }}.tar.gz
-    sha256: ef3568bb4865d6c1b2564fb5689c19b6b9a5311572cd1f2ff9198636a8520921
+    sha256: 9e46fa040ad7f960555679515b189ba2b342fd4c96517c952eee490b0eb52a91
     patches:
       - patches/0001-loosen-requirements.patch
       # TF 2.21.0 dropped the system_build_file/system_link_files wiring for
       # protobuf and grpc, and moved proto/grpc bazel rules to //bazel:; restore
-      - patches/0002-Restore-system-protobuf-grpc-wiring.patch
+      - patches/0002-Restore-system-protobuf-grpc-wiring-for-TF-2.21.0.patch
       # cc_proto_library shim must use the modern native rule (vendored deps
       # such as riegeli call it with the deps=[proto_library] convention)
-      - patches/0003-Modern-cc_proto_library-shim.patch
-      # abseil systemlib fixes for conda-forge libabseil
-      - patches/0004-Make-the-abseil-systemlib-work-with-conda-forge-libabseil.patch
+      - patches/0003-Make-cc_proto_library-shim-use-the-modern-native-rul.patch
+      # abseil systemlib fixes for conda-forge libabseil. TF 2.22.0 deleted
+      # the entire third_party/xla/third_party/absl/system*.BUILD scaffolding
+      # (not just the handful of targets this patch used to touch); it's now
+      # fully restored here alongside the original per-target linkage fixes.
+      - patches/0004-Make-the-abseil-systemlib-work-with-conda-forge-liba.patch
       - patches/0005-Add-constraint-to-pybind11-systemlib.patch
-      - patches/0006-Different-file-ending-for-flatbuffers-LICENSE.patch
-      - patches/0007-Add-protobuf-toolchain.patch
-      - patches/0008-work-around-for-warning-that-clang-falsely-treats-as.patch
-      - patches/0009-Fixup-pybind11_protobuf.patch
+      - patches/0006-Add-protobuf-toolchain.patch
+      - patches/0007-work-around-for-warning-that-clang-falsely-treats-as.patch
+      - patches/0008-Fixup-pybind11_protobuf.patch
       # for the megabuild
-      - patches/0010-Fix-building-different-python-wheels-from-one-python.patch
+      - patches/0009-Fix-building-different-python-wheels-from-one-python.patch
       - if: aarch64 and target_platform != build_platform
-        then: patches/0011-cross-arch-config.patch
+        then: patches/0010-cross-arch-config.patch
       - if: aarch64 and target_platform != build_platform
-        then: patches/0012-Force-python-wheel-architecture-to-aarch64.patch
-      # missing <string> include with newer libabseil (20260107+)
-      - patches/0013-Add-missing-string-include-in-custom_call_status_int.patch
-      # missing <cstring> in vendored re2 with newer absl/GCC 14;
-      # adds patch_cmds support to tf_http_archive
-      - patches/0014-Add-patch_cmds-to-tf_http_archive-and-fix-re2-cstrin.patch
+        then: patches/0011-Force-python-wheel-architecture-to-aarch64.patch
       # TF 2.21.0 removed the combined libtensorflow.tar.gz lib_package target
-      - patches/0015-Restore-combined-libtensorflow-lib_package-target.patch
+      - patches/0012-Restore-the-combined-libtensorflow-lib_package-targe.patch
       # well-known-type _cc_proto targets (wrappers_cc_proto, ...) for systemlib
-      - patches/0016-Add-wkt-cc_proto-targets-to-protobuf-systemlib.patch
+      - patches/0013-Add-well-known-type-cc_proto-targets-to-protobuf-sys.patch
       # Highway 1.3.0's x86_512-inl.h doesn't handle clang's AVX10 evex512
       # target-feature split; any TU that includes it fails to build under
       # clang >= 22 (google/highway#1864, fixed upstream in 1.4.0).
-      - patches/0017-Bump-vendored-Highway-to-1.4.0-for-clang-22-evex512-.patch
-      # @rules_ml_toolchain's PTX_VERSION_DICT (source of local_config_cuda)
-      # only maps clang majors 14-21 at TF 2.21.0's pin; add 22 -> 9.0
-      # (upstream HEAD's value) via a patch_file on its tf_http_archive.
-      - patches/0018-rules_ml_toolchain-add-clang-22-max-PTX-version.patch
+      - patches/0014-Bump-vendored-Highway-1.3.0-1.4.0-for-clang-22-evex5.patch
       # TFRT headers need an explicit <cstdint> include under clang
-      - patches/0019-Add-cstdint-to-TFRT-headers-for-clang.patch
+      - patches/0015-Add-cstdint-include-to-TFRT-headers-for-clang.patch
       # core lib/framework hub targets must declare xla/tsl/concurrency/executor.h
-      - patches/0020-Declare-tsl-executor-on-core-lib-framework.patch
+      - patches/0016-Declare-tsl-concurrency-executor-on-core-lib-framewo.patch
       # tf_proto_library must call the systemlib py_proto_library with the old
       # srcs-based convention (TF 2.21.0 uses the modern deps=[proto_library])
-      - patches/0021-Make-tf_proto_library-use-system-protobuf-convention.patch
-      - patches/0022-Handle-empty-output-proto_gen-in-protobuf-systemlib.patch
-      - patches/0023-Add-protobuf-util-targets-to-systemlib.patch
+      - patches/0017-tf_proto_library-srcs-based-py_proto_library-convent.patch
+      - patches/0018-Handle-empty-output-proto_gen-in-systemlib-protobuf..patch
+      - patches/0019-Add-protobuf-util-targets-to-systemlib-protobuf.BUIL.patch
       # tsl/platform:protobuf must use the systemlib flat protobuf target
       # (no upstream src/google/protobuf/io sub-package in systemlib)
-      - patches/0024-_protobuf_deps-use-the-systemlib-flat-protobuf-targe.patch
-      # TF 2.21.0 pins h5py < 3.15.0; conda-forge ships 3.16.0+. Drop upper.
-      - patches/0025-Loosen-h5py-requirement-upper-bound.patch
+      - patches/0020-_protobuf_deps-use-the-systemlib-flat-protobuf-targe.patch
+      # TF pins h5py with an upper bound (< 3.15.0, or ~= 3.15.1 for newer
+      # Python); conda-forge ships 3.16.0+. Drop the upper bounds.
+      - patches/0021-Loosen-h5py-requirement-upper-bound.patch
       # XLA cuda_executor: add the TSL nvml lazy-dlopen stub dep (as
       # cuda_platform has) so cuda_wheel DSOs don't hard-NEED libnvidia-ml
-      - patches/0026-xla-cuda_executor-depend-on-tsl-cuda-nvml-stub.patch
+      - patches/0022-XLA-cuda_executor-depend-on-xla-tsl-cuda-nvml-lazy-s.patch
       # PlatformObjectRegistry: tolerate identical-key duplicate registrations
       # from the per-.so stream_executor registrars (keep the first)
-      - patches/0027-PlatformObjectRegistry-tolerate-duplicate-registrati.patch
+      - patches/0023-PlatformObjectRegistry-tolerate-duplicate-registrati.patch
       # macOS: loading custom-op libraries (e.g. the TFLite audio microfrontend)
       # re-registers framework ops and kernels; tolerate identical duplicates
       # in the OpRegistry ("AlreadyExistsError: Op with name _Arg") and the
       # OpKernel registry. Not needed on linux.
       - if: osx
-        then: patches/0028-Tolerate-identical-duplicate-op-and-kernel-registrations.patch
+        then: patches/0024-Tolerate-identical-duplicate-op-and-kernel-registrat.patch
       # NB: the analogous abseil-flag duplicate-registration abort (cf. the
       # duplicate-registration patches above) is handled not by a patch but by
       # the force-included tf_absl_flag_guard.h (see build_common.sh),
       # because systemized absl cannot be patched.
-      # CUDA 13 ships CCCL/CUB 3.x which removed APIs gpu_prim.h relies on;
-      # backport of upstream ff3bc75 (guarded by CCCL_VERSION < 3000000).
-      - patches/0029-Make-tensorflow-buildable-with-CCCL-v3.x.patch
-      # NCCL 2.30 grew ncclDevComm to 240B; XLA's PackedKernelArg was 200B.
-      - patches/0030-XLA-grow-PackedKernelArg-to-fit-NCCL-2.30-ncclDevComm.patch
       # nvcc 12.9's cicc segfaults on RAFT select_k; use the (default-path-
       # equivalent) select_k stub instead.
-      - patches/0031-XLA-use-select_k-stub-to-avoid-nvcc-12.9-cicc-crash.patch
-      # GitHub regenerated the llvm-project archive tarball (and the TF mirror
-      # 404s), so the pinned sha256 no longer matches.
-      - patches/0032-Update-LLVM-archive-sha256-for-regenerated-GitHub-ta.patch
+      - patches/0025-XLA-use-select_k-stub-to-avoid-nvcc-12.9-cicc-crash.patch
       # snappy 1.3 made CompressionOptions(int) explicit; fix riegeli callers.
-      - patches/0033-riegeli-fix-build-with-snappy-1.3.patch
+      - patches/0026-riegeli-fix-build-with-snappy-1.3.patch
+      # TF 2.22.0 renamed the gRPC repository @com_github_grpc_grpc -> @grpc;
+      # let TF_SYSTEM_LIBS name it (see build_common.sh), else the vendored
+      # gRPC is fetched instead of conda-forge's libgrpc.
+      - patches/0027-Accept-the-renamed-grpc-repository-in-TF_SYSTEM_LIBS.patch
+      # TF 2.22.0 moved to rules_proto 7.1.0, which loads
+      # @com_google_protobuf//bazel/{common,toolchains}; provide those in the
+      # systemlib protobuf overlay (mirroring protobuf v27.0's native-backed
+      # bazel/ layer) and break the proto_library shim's load cycle.
+      - patches/0028-Support-rules_proto-7-in-the-protobuf-systemlib.patch
+      # XLA/TSL in TF 2.22.0 use absl/status:status_macros and a few other
+      # abseil targets the systemlib abseil overlay lacks; add them.
+      - patches/0029-Add-the-abseil-targets-TF-2.22.0-needs-to-the-systemlib.patch
+      # LLVM needs @zlib//:zlib-ng and XLA's GPU code @com_google_protobuf//:arena;
+      # TF's bundled zlib/protobuf provide them, the systemlibs did not.
+      - patches/0030-Add-the-zlib-ng-and-arena-targets-to-the-systemlibs.patch
+      # The libtensorflow build (no pywrap rules) needs these: core lib hub
+      # targets must declare the new tsl monitoring label_array_utils.h, XLA's
+      # filewrapper and embed_bitcode tools must link tsl::Env::Default()
+      # themselves, and libtensorflow_framework must include the new
+      # saved_model singleprint_impl, and link gpu_id_impl, full_type_util and
+      # kernel_shape_util whole (2.22's link order drops objects of theirs).
+      - patches/0031-Declare-tsl-monitoring-label_array_utils-on-core-lib.patch
+      - patches/0032-Link-tsl-env_impl-into-XLA-build-tools.patch
+      - patches/0033-Link-saved_model-singleprint_impl-into-libtensorflow_framework.patch
+      - patches/0034-Link-gpu_id_impl-full_type_util-kernel_shape_util-into-libtensorflow_framework.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}
@@ -357,10 +368,6 @@ outputs:
       run_exports: false
     build:
       script: build_pkg.sh
-      # tensorflow doesn't support py314 until 2.22, see
-      # https://github.com/tensorflow/tensorflow/issues/102890
-      skip:
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
       python:
         entry_points:
@@ -436,10 +443,6 @@ outputs:
     build:
       # Meta-package: no-op script to avoid falling back to build.sh
       script: "true"
-      # tensorflow doesn't support py314 until 2.22, see
-      # https://github.com/tensorflow/tensorflow/issues/102890
-      skip:
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -523,9 +526,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 1
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -544,9 +544,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 3
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:
@@ -565,9 +562,6 @@ outputs:
       script: "true"
       skip:
         - (not x86_64) or (microarch_level | default("1") | int) != 4
-        # tensorflow doesn't support py314 until 2.22, see
-        # https://github.com/tensorflow/tensorflow/issues/102890
-        - match(python, "3.14.*")
       string: ${{ build_str_prefix ~ "py" ~ (python | version_to_buildstring) ~ "h" ~ hash ~ "_" ~ build_number }}
     requirements:
       host:

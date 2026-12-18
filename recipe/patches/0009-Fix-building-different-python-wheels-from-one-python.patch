@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Isuru Fernando <ifernando@quansight.com>
+Date: Wed, 6 Aug 2025 17:50:08 +0000
+Subject: [PATCH] Fix building different python wheels from one python
+
+---
+ tensorflow/tools/pip_package/build_pip_package.py | 12 +++++++++++-
+ tensorflow/tools/pip_package/utils/tf_wheel.bzl   |  1 +
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/tensorflow/tools/pip_package/build_pip_package.py b/tensorflow/tools/pip_package/build_pip_package.py
+index 680f7745a1..867531be76 100644
+--- a/tensorflow/tools/pip_package/build_pip_package.py
++++ b/tensorflow/tools/pip_package/build_pip_package.py
+@@ -25,6 +25,7 @@ To not break the TF API, we pretend that it's still part of the it.
+ """
+ 
+ import argparse
++import glob
+ import json
+ import os
+ import shutil
+@@ -78,6 +79,9 @@ def parse_args() -> argparse.Namespace:
+       required=True,
+       help="Platform name to be passed to setup.py",
+   )
++  parser.add_argument(
++      "--full-wheel-name",
++  )
+   parser.add_argument(
+       "--headers", help="header files for the wheel", action="append"
+   )
+@@ -442,6 +446,7 @@ def build_wheel(
+     project_name: str,
+     platform: str,
+     collab: str = False,
++    full_wheel_name: str = "",
+ ) -> None:
+   """Build the wheel in the target directory.
+ 
+@@ -474,13 +479,17 @@ def build_wheel(
+           sys.executable,
+           "tensorflow/tools/pip_package/setup.py",
+           "bdist_wheel",
+-          f"--dist-dir={dir_path}",
++          f"--dist-dir={dir_path}.bak",
+           f"--plat-name={platform}",
+       ],
+       check=True,
+       cwd=cwd,
+       env=env,
+   )
++  wheels = list(glob.glob(f"{dir_path}.bak/*.whl"))
++  assert len(wheels) == 1
++  for f in wheels:
++      os.rename(f, f"{dir_path}/{full_wheel_name}")
+ 
+ 
+ if __name__ == "__main__":
+@@ -502,6 +511,7 @@ if __name__ == "__main__":
+         args.project_name,
+         args.platform,
+         args.collab,
++        args.full_wheel_name,
+     )
+   finally:
+     temp_dir.cleanup()
+diff --git a/tensorflow/tools/pip_package/utils/tf_wheel.bzl b/tensorflow/tools/pip_package/utils/tf_wheel.bzl
+index ab74335b4a..83c3ddb5c2 100644
+--- a/tensorflow/tools/pip_package/utils/tf_wheel.bzl
++++ b/tensorflow/tools/pip_package/utils/tf_wheel.bzl
+@@ -122,6 +122,7 @@ def _tf_wheel_impl(ctx):
+         ctx.attr.platform_name,
+         ctx.attr.platform_tag,
+     ))
++    args.add("--full-wheel-name", full_wheel_name)
+     args.add("--collab", str(WHEEL_COLLAB))
+     args.add("--output-name", wheel_dir)
+     args.add("--version", TF_VERSION)

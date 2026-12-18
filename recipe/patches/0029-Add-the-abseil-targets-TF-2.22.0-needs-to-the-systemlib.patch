@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Mon, 14 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Add the abseil targets TF 2.22.0 needs to the systemlib overlay
+
+XLA and TSL in TF 2.22.0 depend on @com_google_absl//absl/status:status_macros
+(xla/tsl/util/BUILD, xla/tsl/platform/BUILD and over a thousand other
+references), absl/status:status_builder, absl/types:source_location and
+absl/container:linked_hash_{map,set}. The systemlib abseil overlay has none
+of them, so loading fails with "no such target
+'@@com_google_absl//absl/status:status_macros'".
+
+Add those targets, and strings:stringify_stream, which status_builder needs.
+Their deps follow abseil 20260526.0's BUILD.bazel. status_builder and
+source_location have sources, so they link the libabsl_status_builder and
+libabsl_source_location libraries from conda-forge's libabseil. The rest
+are header-only.
+---
+ .../third_party/absl/system.absl.container.BUILD   |   21 ++++++++++++++
+ .../xla/third_party/absl/system.absl.status.BUILD  |   29 ++++++++++++++++++++
+ .../xla/third_party/absl/system.absl.strings.BUILD |    8 ++++++
+ .../xla/third_party/absl/system.absl.types.BUILD   |   10 +++++++
+ 4 files changed, 68 insertions(+)
+
+diff --git a/third_party/xla/third_party/absl/system.absl.container.BUILD b/third_party/xla/third_party/absl/system.absl.container.BUILD
+index cbcd0d02a9..ad774f1e28 100644
+--- a/third_party/xla/third_party/absl/system.absl.container.BUILD
++++ b/third_party/xla/third_party/absl/system.absl.container.BUILD
+@@ -223,3 +223,24 @@ cc_library(
+         "//absl/utility",
+     ],
+ )
++
++cc_library(
++    name = "linked_hash_map",
++    deps = [
++        ":common",
++        ":flat_hash_set",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:throw_delegate",
++    ],
++)
++
++cc_library(
++    name = "linked_hash_set",
++    deps = [
++        ":common",
++        ":flat_hash_set",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.status.BUILD b/third_party/xla/third_party/absl/system.absl.status.BUILD
+index 7a09df7cc1..ef469c1d31 100644
+--- a/third_party/xla/third_party/absl/system.absl.status.BUILD
++++ b/third_party/xla/third_party/absl/system.absl.status.BUILD
+@@ -30,6 +30,35 @@ cc_library(
+     ],
+ )
+ 
++cc_library(
++    name = "status_builder",
++    linkopts = ["-labsl_status_builder"],
++    deps = [
++        ":status",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:log_severity",
++        "//absl/strings",
++        "//absl/strings:cord",
++        "//absl/strings:internal",
++        "//absl/strings:stringify_stream",
++        "//absl/time",
++        "//absl/types:source_location",
++    ],
++)
++
++cc_library(
++    name = "status_macros",
++    deps = [
++        ":status",
++        ":status_builder",
++        ":statusor",
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/types:source_location",
++    ],
++)
++
+ cc_library(
+     name = "status_matchers",
+     testonly = True,
+diff --git a/third_party/xla/third_party/absl/system.absl.strings.BUILD b/third_party/xla/third_party/absl/system.absl.strings.BUILD
+index 1775743285..0609841fd5 100644
+--- a/third_party/xla/third_party/absl/system.absl.strings.BUILD
++++ b/third_party/xla/third_party/absl/system.absl.strings.BUILD
+@@ -55,3 +55,11 @@ cc_library(
+         "//absl/base:nullability",
+     ],
+ )
++
++cc_library(
++    name = "stringify_stream",
++    deps = [
++        ":string_view",
++        "//absl/base:config",
++    ],
++)
+diff --git a/third_party/xla/third_party/absl/system.absl.types.BUILD b/third_party/xla/third_party/absl/system.absl.types.BUILD
+index 623c0e9612..795ca1beba 100644
+--- a/third_party/xla/third_party/absl/system.absl.types.BUILD
++++ b/third_party/xla/third_party/absl/system.absl.types.BUILD
+@@ -55,3 +55,13 @@ cc_library(
+         "//absl/meta:type_traits",
+     ],
+ )
++
++cc_library(
++    name = "source_location",
++    linkopts = ["-labsl_source_location"],
++    deps = [
++        "//absl/base:config",
++        "//absl/base:core_headers",
++        "//absl/base:nullability",
++    ],
++)

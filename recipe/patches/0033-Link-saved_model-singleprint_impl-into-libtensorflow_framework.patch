@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Link saved_model singleprint_impl into libtensorflow_framework
+
+TF 2.22.0 moved Singleprint() into a new //tensorflow/cc/saved_model:
+singleprint target whose implementation, singleprint_impl, is added only
+through if_static. Its BUILD comment says it is linked directly into
+:tensorflow_framework, but it was never added to that library's roots. In
+the libtensorflow build (no pywrap rules, framework_shared_object=true)
+fingerprinting_impl, a root of libtensorflow_framework, then references
+an undefined Singleprint(const FingerprintDef&), and the saved model
+loader in libtensorflow_cc references the other overload. Add
+singleprint_impl to the roots next to fingerprinting_impl and metrics_impl.
+---
+ tensorflow/BUILD | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/tensorflow/BUILD b/tensorflow/BUILD
+index e534acdd39..4c0ffc7ada 100644
+--- a/tensorflow/BUILD
++++ b/tensorflow/BUILD
+@@ -1200,6 +1200,7 @@ tf_cc_shared_library(
+         "//tensorflow/cc/saved_model:fingerprinting_impl",
+         "//tensorflow/cc/saved_model:loader_lite_impl",
+         "//tensorflow/cc/saved_model:metrics_impl",
++        "//tensorflow/cc/saved_model:singleprint_impl",
+         "//tensorflow/compiler/tf2tensorrt:op_converter_registry_impl",
+         "//tensorflow/core/common_runtime:core_cpu_impl",
+         "//tensorflow/core/common_runtime/gpu:gpu_runtime_impl",
