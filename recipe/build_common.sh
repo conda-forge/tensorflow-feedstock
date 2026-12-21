@@ -450,6 +450,9 @@ cat >> .bazelrc <<EOF
 build --config=clang_local
 build --logging=6
 build --verbose_failures
+# TF 2.22.0's .bazelrc sets ML_WHEEL_TYPE=snapshot (2.21.0 had release), which
+# makes the version of the wheel, and of the C libraries, 2.22.0.dev0+selfbuilt.
+common --repo_env=ML_WHEEL_TYPE=release
 # Upstream builds with -c opt (stock .bazelrc line ~93), whose STANDARD
 # toolchains define NDEBUG -- but that injection is a toolchain feature, and
 # the conda crosstools used here (bazel-toolchain; TF's CUDA crosstool
@@ -578,11 +581,20 @@ if [[ ! -f "${SRC_DIR}/libtensorflow_built" ]]; then
   # --keep_going: after a failed action keep building everything that does
   # not depend on it, so one CI run reports every failure of this pass (a
   # successful build is unaffected).
+  # --features/--host_features: make cc_shared_library link every static
+  # library whole, not only its roots. Otherwise libtensorflow_framework
+  # leaves out objects that only its users, or archives that come later in the
+  # link, refer to, and e.g. the op-gen tools fail with "undefined symbol:
+  # tsl::table::NewLRUCache(unsigned long)". TF's .bazelrc had both flags up to
+  # 2.21; upstream commit 68aaf0fae8 dropped them.
   libtf_status=0
-  bazel ${BAZEL_OPTS} build --keep_going ${LIBTF_TARGET} || libtf_status=$?
-  # List the TF symbols libtensorflow_framework (or, on macOS, an op-gen tool)
-  # leaves unresolved. Also after a successful pass: with CUDA's lazy binding
-  # the tools can run on an incomplete library. Prints only.
+  bazel ${BAZEL_OPTS} build --keep_going \
+    --features=-force_no_whole_archive --host_features=-force_no_whole_archive \
+    ${LIBTF_TARGET} || libtf_status=$?
+  # List the TF symbols that libtensorflow_framework (on macOS, also the other
+  # libraries and the op-gen tools) leaves unresolved. Also after a successful
+  # pass: with CUDA's lazy binding, and on macOS, that does not fail the build.
+  # Prints only.
   bash "${RECIPE_DIR}/print_unresolved_tf_symbols.sh" || true
   if [[ "${libtf_status}" != 0 ]]; then
     exit 1

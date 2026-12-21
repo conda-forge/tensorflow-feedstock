@@ -102,12 +102,18 @@ source:
       # targets must declare the new tsl monitoring label_array_utils.h, XLA's
       # filewrapper and embed_bitcode tools must link tsl::Env::Default()
       # themselves, and libtensorflow_framework must include the new
-      # saved_model singleprint_impl, and link gpu_id_impl, full_type_util and
-      # kernel_shape_util whole (2.22's link order drops objects of theirs).
+      # saved_model singleprint_impl.
       - patches/0031-Declare-tsl-monitoring-label_array_utils-on-core-lib.patch
       - patches/0032-Link-tsl-env_impl-into-XLA-build-tools.patch
       - patches/0033-Link-saved_model-singleprint_impl-into-libtensorflow_framework.patch
-      - patches/0034-Link-gpu_id_impl-full_type_util-kernel_shape_util-into-libtensorflow_framework.patch
+      # TF 2.22.0 made libtensorflow_framework export its copy of MLIR. In the
+      # library we ship on linux, that breaks JIT compilation on GPUs (see
+      # build_pkg.sh); hide it again, as TF 2.21 did.
+      - patches/0034-Hide-MLIR-in-the-non-pywrap-libtensorflow_framework.patch
+      # TF 2.22.0 also links XLA's GPU compiler into libtensorflow_framework on
+      # CUDA. libtensorflow_cc has it too, and registering it twice aborts
+      # `import tensorflow`; leave it out of the framework, as TF 2.21 did.
+      - patches/0035-Keep-the-XLA-GPU-compiler-out-of-libtensorflow_framework.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}

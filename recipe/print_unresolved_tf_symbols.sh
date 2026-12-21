@@ -2,11 +2,13 @@
 # Debugging aid, run by build_common.sh after the libtensorflow (non-pywrap)
 # Bazel pass, whether or not it failed. List the TensorFlow symbols that
 # libtensorflow_framework references but does not define, and on macOS also
-# the symbols the op-gen tools leave to be looked up at run time. Each one is
-# code the library should have linked in (TF 2.21's had none), but the build
-# reports at most the first: Linux tools fail with one "symbol lookup error"
-# (CUDA builds bind lazily and may not fail at all), and macOS tools crash,
-# since -undefined dynamic_lookup defers missing symbols to run time.
+# the symbols that libtensorflow, libtensorflow_cc and the op-gen tools leave
+# to be looked up at run time (on Linux, those do not link with undefined
+# symbols). Each one is code a library should have linked in (TF 2.21's had
+# none), but the build reports at most the first: Linux tools fail with one
+# "symbol lookup error" (CUDA builds bind lazily and may not fail at all), and
+# macOS tools crash, since -undefined dynamic_lookup defers missing symbols to
+# run time.
 # Prints only; never fails.
 
 [[ -d bazel-out ]] || cd "${SRC_DIR:-.}" 2>/dev/null || exit 0
@@ -44,7 +46,7 @@ case "${target_platform}" in
       echo "==== no LLVM nm found, cannot list the symbols looked up at run time"
       exit 0
     fi
-    for lib in bazel-out/*/bin/tensorflow/libtensorflow_framework.*.dylib; do
+    for lib in bazel-out/*/bin/tensorflow/libtensorflow{_framework,_cc,}.*.dylib; do
       [[ -f "${lib}" && ! -L "${lib}" ]] || continue
       echo "==== symbols ${lib} looks up at run time:"
       if ! "${nm_tool}" -m "${lib}" >/dev/null; then

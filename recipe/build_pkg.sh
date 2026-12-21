@@ -12,16 +12,16 @@ ${PYTHON} -m pip install --no-deps $SRC_DIR/tensorflow_pkg/*-cp${PY_VER/./}-*.wh
 sed -i.bak "s/cp312/cp${PY_VER/./}/g" ${SP_DIR}/tensorflow-${PKG_VERSION}.dist-info/WHEEL
 
 # The framework symlink on linux is not deduplication -- it is a correctness
-# fix. The wheel's pywrap-built libtensorflow_framework is linked WITHOUT
-# tf_framework_version_script.lds, so it dynamically exports its embedded
-# MLIR subset (~17k unversioned _ZN4mlir* symbols). Loaded before
+# fix. The wheel's pywrap-built libtensorflow_framework dynamically exports
+# its embedded MLIR subset (2.21: linked WITHOUT a version script, ~17k
+# _ZN4mlir* symbols; 2.22: with one that exports everything). Loaded before
 # libtensorflow_cc, those exports preempt cc's overlapping (version-script-
 # leaked) MLIR exports, splitting cc's MLIR/LLVM between two copies of
 # LLVM statics. MLIR compares fltSemantics/TypeIDs by pointer identity, so
 # every JIT path then dies with "'llvm.mlir.constant' op attribute and type
 # have different float semantics" (XLA autotuner, kernel_gen, even eager
-# tf.nn.relu on GPU). The pass-2 lib/ framework IS version-scripted (zero
-# MLIR exports); linking the wheel to it keeps each library's MLIR
+# tf.nn.relu on GPU). The pass-2 lib/ framework has zero MLIR exports (since
+# 2.22 thanks to patch 0034); linking the wheel to it keeps each library's MLIR
 # self-contained -- the same isolation topology as upstream's pip wheel
 # (whose compiler-carrying pywrap exports no MLIR/LLVM at all). Verified on
 # an sm_75 GPU: swapping this one file fixes eager relu, XLA JIT, and

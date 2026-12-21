@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Keep the XLA GPU compiler out of libtensorflow_framework
+
+Reverts upstream commit aa198ac69b ("Move GPU-specific PJRT dependencies
+to cuda/rocm conditional block."), new in TF 2.22.0.
+
+gpu_runtime_impl is a root of libtensorflow_framework. Its dependencies on
+the PJRT GPU client were in an if_google() block, that is, unused in open
+source builds. The commit moved them to an if_cuda_or_rocm() block, so in a
+CUDA build the framework now links the client and, through it, the NVPTX
+compiler, the GPU transfer manager and the PJRT compiler registration. The
+code that uses them is still compiled for PLATFORM_GOOGLE only (see
+TF_GPU_USE_PJRT).
+
+libtensorflow_cc from the same build links these libraries too, and
+each copy registers itself when its library is loaded. Both register with
+the registries of the library that is loaded first, and the second
+registration is a fatal error ("Compiler factory already registered for
+platform"), so `import tensorflow` would abort. The same thing happened
+with PlatformObjectRegistry, see patch 0023.
+
+In the CUDA 13.0 build, this brings the framework down from 2295 static
+libraries to 936. That makes it 115 MB, close to TF 2.21.0's 106 MB.
+---
+ tensorflow/core/common_runtime/gpu/BUILD | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tensorflow/core/common_runtime/gpu/BUILD b/tensorflow/core/common_runtime/gpu/BUILD
+index 65d3944..5633bb8 100644
+--- a/tensorflow/core/common_runtime/gpu/BUILD
++++ b/tensorflow/core/common_runtime/gpu/BUILD
+@@ -249,6 +249,8 @@ tf_cuda_library(
+                 "//tensorflow/compiler/tf2xla:layout_util",
+                 "//tensorflow/compiler/jit:flags",
+                 "//tensorflow/compiler/jit:pjrt_device_context",
++                "@xla//xla/pjrt/gpu:gpu_helpers",
++                "@xla//xla/pjrt/gpu:se_gpu_pjrt_client",
+                 "@xla//xla/stream_executor/integrations:tf_allocator_adapter",
+                 "//tensorflow/core/tfrt/common:pjrt_util",
+             ],
+@@ -258,8 +260,6 @@ tf_cuda_library(
+         ]),
+     ) + if_cuda_or_rocm([
+         "@tsl//tsl/platform:dso_loader",
+-        "@xla//xla/pjrt/gpu:gpu_helpers",
+-        "@xla//xla/pjrt/gpu:se_gpu_pjrt_client",
+     ]) + if_cuda([
+         "@xla//xla/stream_executor/cuda:all_runtime",
+     ]) + if_rocm([
