@@ -8,7 +8,7 @@
 # -*- mode: jinja-shell -*-
 
 set -xeuo pipefail
-export FEEDSTOCK_ROOT="${FEEDSTOCK_ROOT:-/home/conda/feedstock_root}"
+export FEEDSTOCK_ROOT="${FEEDSTOCK_ROOT:-/opt/conda-bld/feedstock_root}"
 # ensure absolute path
 FEEDSTOCK_ROOT=$(cd "${FEEDSTOCK_ROOT}"; pwd)
 source ${FEEDSTOCK_ROOT}/.scripts/logging_utils.sh
@@ -20,7 +20,7 @@ source ${FEEDSTOCK_ROOT}/.scripts/logging_utils.sh
 
 MINIFORGE_HOME=/opt/conda
 export PYTHONUNBUFFERED=1
-export RECIPE_ROOT="${RECIPE_ROOT:-/home/conda/recipe_root}"
+export RECIPE_ROOT="${RECIPE_ROOT:-/opt/conda-bld/recipe_root}"
 # ensure absolute path
 RECIPE_ROOT=$(cd "${RECIPE_ROOT}"; pwd)
 export CI_SUPPORT="${FEEDSTOCK_ROOT}/.ci_support"
@@ -117,6 +117,7 @@ echo Building recipe
 #   - --clobber-file vs. none
 #   - none vs. --target-platform
 #   - --extra-meta a=b c=d vs. --extra-meta a=b --extra-meta c=d
+#   - channel_priority picked up via cf-ci-setup vs. --channel-priority
 
 rattler-build build \
     --recipe "${RECIPE_ROOT}" \
@@ -126,6 +127,7 @@ rattler-build build \
     --target-platform "${HOST_PLATFORM}" \
     --extra-meta flow_run_id="${flow_run_id:-}" \
     --extra-meta remote_url="${remote_url:-}" \
+    --channel-priority strict \
     --extra-meta sha="${sha:-}"
 
 ( startgroup "Inspecting artifacts" ) 2> /dev/null

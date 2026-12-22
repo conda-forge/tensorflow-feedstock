@@ -5,7 +5,7 @@
 
 [workspace]
 name = "tensorflow-feedstock"
-version = "2026.12.2"  # conda-smithy version used to generate this file
+version = "2026.12.21"  # conda-smithy version used to generate this file
 description = "Pixi configuration for conda-forge/tensorflow-feedstock"
 authors = ["@conda-forge/tensorflow"]
 channels = ["conda-forge"]
