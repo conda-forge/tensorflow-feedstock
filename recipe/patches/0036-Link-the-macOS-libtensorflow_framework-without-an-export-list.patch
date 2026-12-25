@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Fri, 25 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Link the macOS libtensorflow_framework without an export list
+
+Upstream commit 62cda3403f gave the pywrap-built libtensorflow_framework a
+version script on Linux, and meant it to have none on macOS. rules_pywrap
+cannot take None there (2039b482df), so 07ac1439be gave macOS a list that
+is just "*", to export everything, as no list does.
+
+It is not the same as no list. ld64 keeps the inline functions and template
+instantiations of a dylib ("weak, can be hidden" symbols) hidden unless an
+exported symbols list matches them, and "*" matches them all. The 2.22.1
+osx-arm64 framework exports 4,800 weak symbols; the 2.21.0 one exported
+1,681. libtensorflow_cc exports 1,773 of the same through
+tf_exported_symbols.lds (576 in 2.21.0), among them
+mlir::ElementsAttr::value_begin<mlir::Attribute> and
+try_value_begin<mlir::Attribute>, which the 2.21.0 framework kept hidden.
+dyld merges the weak definitions of all loaded images, so each library runs
+part of the other's MLIR code with its own MLIR TypeIDs. Kernel tests then
+crash with "ElementsAttr does not provide iteration facilities for type
+`mlir::Attribute`". TF 2.21.0, whose framework had no list, passed them.
+
+Skip the list for the framework on macOS in rules_pywrap, which comes with
+rules_ml_toolchain. Linux keeps tf_framework_version_script.lds.
+---
+ tensorflow/workspace3.bzl                     |  1 +
+ ..._ml_toolchain_pywrap_macos_framework.patch | 22 +++++++++++++++++++
+ 2 files changed, 23 insertions(+)
+ create mode 100644 third_party/rules_ml_toolchain_pywrap_macos_framework.patch
+
+diff --git a/tensorflow/workspace3.bzl b/tensorflow/workspace3.bzl
+--- a/tensorflow/workspace3.bzl
++++ b/tensorflow/workspace3.bzl
+@@ -80,6 +80,7 @@ def workspace():
+     # Details: https://github.com/google-ml-infra/rules_ml_toolchain
+     tf_http_archive(
+         name = "rules_ml_toolchain",
++        patch_file = ["//third_party:rules_ml_toolchain_pywrap_macos_framework.patch"],
+         sha256 = "3b05687842427041c65d1bc2f4aeda3a3079557120f5be8c34690087a88c5de5",
+         strip_prefix = "rules_ml_toolchain-2eddbc595cc0bbe650c2640204f66b14f015f1a8",
+         urls = tf_mirror_urls(
+diff --git a/third_party/rules_ml_toolchain_pywrap_macos_framework.patch b/third_party/rules_ml_toolchain_pywrap_macos_framework.patch
+new file mode 100644
+--- /dev/null
++++ b/third_party/rules_ml_toolchain_pywrap_macos_framework.patch
+@@ -0,0 +1,22 @@
++diff --git a/py/rules_pywrap/pywrap.impl.bzl b/py/rules_pywrap/pywrap.impl.bzl
++--- a/py/rules_pywrap/pywrap.impl.bzl
+++++ b/py/rules_pywrap/pywrap.impl.bzl
++@@ -446,7 +446,17 @@
++         dependency_common_lib_packages,
++         dependent_common_lib_package,
++         True,
++-    ) + _construct_linkopt_version_script(actual_version_script, True)
+++    ) + _construct_linkopt_version_script(
+++        # conda-forge: link libtensorflow_framework on macOS without an
+++        # exported symbols list, as TF 2.21 did. ld64 keeps the inline
+++        # functions and template instantiations of a dylib hidden unless such
+++        # a list matches them, and TF's list for the framework is "*": with
+++        # it, dyld merges the framework's MLIR template code with
+++        # libtensorflow_cc's, and each library ends up running the other's
+++        # code with its own MLIR TypeIDs.
+++        None if name == "tensorflow_framework" else actual_version_script,
+++        True,
+++    )
++     cc_binary(
++         name = darwin_binary_name,
++         deps = deps + ([actual_version_script] if actual_version_script else []),

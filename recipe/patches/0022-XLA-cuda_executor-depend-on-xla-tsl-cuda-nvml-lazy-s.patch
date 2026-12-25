@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mark Harfouche <mark.harfouche@gmail.com>
+Date: Thu, 21 May 2026 17:00:00 -0400
+Subject: [PATCH] XLA cuda_executor: depend on //xla/tsl/cuda:nvml lazy stub
+
+cuda_executor.cc calls NVML directly but the cuda_executor cc_library,
+unlike its cuda_platform sibling, does not depend on //xla/tsl/cuda:nvml,
+so a binary linking cuda_executor alone misses TSL's lazy-dlopen NVML stub.
+Mirror that dep so a hermetic-CUDA wheel (no DT_NEEDED libnvidia-ml.so.1)
+needs no -lnvidia-ml hack; resolves to :nvml_stub under cuda_wheel and is a
+no-op otherwise.
+---
+ third_party/xla/xla/stream_executor/cuda/BUILD | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/third_party/xla/xla/stream_executor/cuda/BUILD b/third_party/xla/xla/stream_executor/cuda/BUILD
+index 67fa3043d0..f088ced45c 100644
+--- a/third_party/xla/xla/stream_executor/cuda/BUILD
++++ b/third_party/xla/xla/stream_executor/cuda/BUILD
+@@ -1629,6 +1629,7 @@ cc_library(
+         "//xla/stream_executor/gpu:tma_metadata",
+         "//xla/tsl/cuda",  # buildcleaner: keep
+         "//xla/tsl/cuda:cudart",  # buildcleaner: keep
++        "//xla/tsl/cuda:nvml",  # buildcleaner: keep -- lazy-dlopen NVML stub
+         "//xla/tsl/platform:env",
+         "//xla/tsl/platform:errors",
+         "//xla/tsl/platform:logging",

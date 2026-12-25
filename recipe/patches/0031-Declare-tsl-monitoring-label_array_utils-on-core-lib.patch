@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Declare tsl monitoring label_array_utils on core lib
+
+TF 2.22.0's tsl monitoring counter.h, gauge.h, sampler.h,
+percentile_sampler.h and counter_gauge.h include the new
+xla/tsl/lib/monitoring/label_array_utils.h. The //tensorflow/core hub
+targets lib and lib_internal expose those headers through the
+legacy_lib_monitoring_*_headers filegroups, which do not list it, and
+the monitoring libraries that do declare it reach them only through
+if_static([":lib_internal_impl"]). In the libtensorflow build (no pywrap
+rules, framework_shared_object=true) if_static drops lib_internal_impl,
+so Bazel rejects consumers such as //tensorflow/cc/saved_model:metrics_impl
+with 'undeclared inclusion'. Declare the header-only target on lib and
+lib_internal, as patch 0016 does for executor.h.
+---
+ tensorflow/core/BUILD | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/tensorflow/core/BUILD b/tensorflow/core/BUILD
+index 3d3a4a2acd..26ef244981 100644
+--- a/tensorflow/core/BUILD
++++ b/tensorflow/core/BUILD
+@@ -316,6 +316,10 @@ cc_library(
+         # tsl platform threadpool.h (exposed via lib_hdrs) includes
+         # xla/tsl/concurrency/executor.h; declare it for the inclusion check.
+         "@xla//xla/tsl/concurrency:executor",
++        # tsl monitoring counter.h, gauge.h, sampler.h, percentile_sampler.h
++        # (exposed via legacy_lib_monitoring_lib_headers) include
++        # label_array_utils.h; declare it for the inclusion check.
++        "@xla//xla/tsl/lib/monitoring:label_array_utils",
+         "@com_google_absl//absl/container:inlined_vector",
+         "@com_google_absl//absl/functional:any_invocable",
+         "@com_google_absl//absl/status:statusor",
+@@ -1360,6 +1364,8 @@ cc_library(
+         "//tensorflow/core/platform/default/build_config:platformlib",
+         # tsl platform threadpool.h includes xla/tsl/concurrency/executor.h
+         "@xla//xla/tsl/concurrency:executor",
++        # tsl monitoring metric headers include label_array_utils.h
++        "@xla//xla/tsl/lib/monitoring:label_array_utils",
+         "@com_google_absl//absl/base:core_headers",
+         "@com_google_absl//absl/meta:type_traits",
+         "@com_google_absl//absl/status",

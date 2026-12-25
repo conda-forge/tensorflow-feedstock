@@ -5,7 +5,9 @@ set -ex
 # See https://github.com/conda-forge/bazel-feedstock/issues/273
 find $BUILD_PREFIX/share/bazel/install | xargs -n 1 touch -mt 203601010101
 
-for ver in 3.10 3.11 3.12 3.13; do
+# Must match the python versions the CI variants render (.ci_support/*.yaml):
+# build_pkg.sh installs the cp${PY_VER} wheel built here for each variant.
+for ver in 3.11 3.12 3.13 3.14; do
   export PY_VER=$ver
   echo "Building for $PY_VER"
   date

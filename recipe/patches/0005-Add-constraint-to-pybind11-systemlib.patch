@@ -7,20 +7,17 @@ Adds the config_settings pybind11_bazel needs (osx, windows,
 msvc_compiler), and fixes the malformed @xla@xla// label TF 2.21.0
 ships in this systemlib file.
 ---
+ third_party/systemlibs/pybind11.BUILD | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
 diff --git a/third_party/systemlibs/pybind11.BUILD b/third_party/systemlibs/pybind11.BUILD
-index f633074f..543efae8 100644
+index e90af0bb58..8f57f1306b 100644
 --- a/third_party/systemlibs/pybind11.BUILD
 +++ b/third_party/systemlibs/pybind11.BUILD
-@@ -3,6 +3,22 @@ package(default_visibility = ["//visibility:public"])
- cc_library(
-     name = "pybind11",
-     deps = [
--        "@xla@xla//third_party/python_runtime:headers",
-+        "@xla//third_party/python_runtime:headers",
-     ],
+@@ -23,6 +23,16 @@ cc_library(
  )
-+
-+# Needed by pybind11_bazel.
+ 
+ # Needed by pybind11_bazel.
 +config_setting(
 +    name = "osx",
 +    constraint_values = ["@platforms//os:osx"],
@@ -31,7 +28,6 @@ index f633074f..543efae8 100644
 +    constraint_values = ["@platforms//os:windows"],
 +)
 +
-+config_setting(
-+    name = "msvc_compiler",
-+    flag_values = {"@bazel_tools//tools/cpp:compiler": "msvc-cl"},
-+)
+ config_setting(
+     name = "msvc_compiler",
+     flag_values = {"@bazel_tools//tools/cpp:compiler": "msvc-cl"},

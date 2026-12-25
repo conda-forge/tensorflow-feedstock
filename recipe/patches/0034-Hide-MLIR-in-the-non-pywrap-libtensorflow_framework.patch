@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Hide MLIR in the non-pywrap libtensorflow_framework
+
+Up to TF 2.21, tf_framework_version_script.lds kept the MLIR symbols of
+libtensorflow_framework local. TF 2.22.0 replaced it with a script that
+exports everything under the version "tensorflow" (upstream commit
+62cda3403f). The wheel (pywrap rules) now uses that script too, and needs
+the exports: its libtensorflow_cc takes 2292 MLIR symbols from its
+libtensorflow_framework.
+
+//tensorflow:tensorflow_framework, the library of the libtensorflow build
+(no pywrap rules), must not export them. It has a partial copy of MLIR,
+and libtensorflow_cc from that build has a full one and exports 4757 of
+the same symbols. On Linux the dynamic loader would then bind some of the
+references inside libtensorflow_cc to the copy in the framework. MLIR
+compares type ids and float semantics by address, so a mix of two copies
+does not work: with TF 2.21, whose wheel had a framework that exported
+MLIR, every JIT compilation on a GPU failed with "'llvm.mlir.constant' op
+attribute and type have different float semantics". build_pkg.sh fixes
+that by putting this library into the wheel, because it hid MLIR.
+
+Give this target a script of its own, which hides MLIR like the one of
+2.21 and keeps the version name "tensorflow", which the modules of the
+wheel refer to. They import only 6 MLIR symbols, all of them exported by
+libtensorflow_cc. (Symbol counts are from the CPU build.) macOS still
+hides MLIR through tf_private_symbols.lds.
+---
+ tensorflow/BUILD                                        | 6 +++---
+ tensorflow/tf_framework_private_mlir_version_script.lds | 7 +++++++
+ 2 files changed, 10 insertions(+), 3 deletions(-)
+ create mode 100644 tensorflow/tf_framework_private_mlir_version_script.lds
+
+diff --git a/tensorflow/BUILD b/tensorflow/BUILD
+index 4c0ffc7..6dc5530 100644
+--- a/tensorflow/BUILD
++++ b/tensorflow/BUILD
+@@ -1167,7 +1167,7 @@ cc_library(
+ tf_cc_shared_library(
+     name = "tensorflow_framework",
+     additional_linker_inputs = [
+-        "//tensorflow:tf_framework_version_script.lds",
++        "//tensorflow:tf_framework_private_mlir_version_script.lds",
+         "//tensorflow:tf_private_symbols.lds",
+     ],
+     framework_so = [],
+@@ -1178,11 +1178,11 @@ tf_cc_shared_library(
+         ],
+         "//tensorflow:windows": [],
+         "//tensorflow:freebsd": [
+-            "-Wl,--version-script,$(location //tensorflow:tf_framework_version_script.lds)",
++            "-Wl,--version-script,$(location //tensorflow:tf_framework_private_mlir_version_script.lds)",
+             "-lexecinfo",
+         ],
+         "//conditions:default": [
+-            "-Wl,--version-script,$(location //tensorflow:tf_framework_version_script.lds)",
++            "-Wl,--version-script,$(location //tensorflow:tf_framework_private_mlir_version_script.lds)",
+             # copybara:uncomment_begin(google-only)
+             # "-Wl,--undefined-version",
+             # copybara:uncomment_end(google-only)
+diff --git a/tensorflow/tf_framework_private_mlir_version_script.lds b/tensorflow/tf_framework_private_mlir_version_script.lds
+new file mode 100644
+index 0000000..9bae778
+--- /dev/null
++++ b/tensorflow/tf_framework_private_mlir_version_script.lds
+@@ -0,0 +1,7 @@
++tensorflow {
++  global:
++    *;
++  # Keep this library's copy of MLIR private: libtensorflow_cc has its own.
++  local:
++    *mlir*;
++};

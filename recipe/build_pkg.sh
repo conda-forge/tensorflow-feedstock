@@ -12,16 +12,16 @@ ${PYTHON} -m pip install --no-deps $SRC_DIR/tensorflow_pkg/*-cp${PY_VER/./}-*.wh
 sed -i.bak "s/cp312/cp${PY_VER/./}/g" ${SP_DIR}/tensorflow-${PKG_VERSION}.dist-info/WHEEL
 
 # The framework symlink on linux is not deduplication -- it is a correctness
-# fix. The wheel's pywrap-built libtensorflow_framework is linked WITHOUT
-# tf_framework_version_script.lds, so it dynamically exports its embedded
-# MLIR subset (~17k unversioned _ZN4mlir* symbols). Loaded before
+# fix. The wheel's pywrap-built libtensorflow_framework dynamically exports
+# its embedded MLIR subset (2.21: linked WITHOUT a version script, ~17k
+# _ZN4mlir* symbols; 2.22: with one that exports everything). Loaded before
 # libtensorflow_cc, those exports preempt cc's overlapping (version-script-
 # leaked) MLIR exports, splitting cc's MLIR/LLVM between two copies of
 # LLVM statics. MLIR compares fltSemantics/TypeIDs by pointer identity, so
 # every JIT path then dies with "'llvm.mlir.constant' op attribute and type
 # have different float semantics" (XLA autotuner, kernel_gen, even eager
-# tf.nn.relu on GPU). The pass-2 lib/ framework IS version-scripted (zero
-# MLIR exports); linking the wheel to it keeps each library's MLIR
+# tf.nn.relu on GPU). The pass-2 lib/ framework has zero MLIR exports (since
+# 2.22 thanks to patch 0034); linking the wheel to it keeps each library's MLIR
 # self-contained -- the same isolation topology as upstream's pip wheel
 # (whose compiler-carrying pywrap exports no MLIR/LLVM at all). Verified on
 # an sm_75 GPU: swapping this one file fixes eager relu, XLA JIT, and
@@ -39,16 +39,34 @@ sed -i.bak "s/cp312/cp${PY_VER/./}/g" ${SP_DIR}/tensorflow-${PKG_VERSION}.dist-i
 #
 # Linux ONLY. Do NOT swap the framework dylib on macOS: Mach-O two-level
 # namespace binds every undefined symbol to a specific provider image at
-# link time, so (a) the ELF preemption bug this fixes cannot occur there,
-# and (b) lib_pywrap_tensorflow_common.dylib has mlir references recorded
-# against the pywrap-built framework's exports -- pointing it at the
-# pass-2 framework (which hides mlir) aborts import with
+# link time, and lib_pywrap_tensorflow_common.dylib has mlir references
+# recorded against the pywrap-built framework's exports -- pointing it at
+# the pass-2 framework (which hides mlir) aborts import with
 # "Symbol not found: __ZN4mlir14RewritePattern6anchorEv".
+#
+# So macOS keeps the wheel's own libtensorflow_cc too: the framework and cc
+# have to come from the same build, as they do on linux (both from pass 2).
+# The wheel's cc takes its MLIR from the wheel's framework (in upstream's
+# 2.22.1 macOS wheel, cc imports 2303 MLIR symbols from the framework,
+# MLIRContext and the builtin TypeIDs among them), so the process has one
+# copy of MLIR. The pass-2 cc has a full copy of its own, and two-level
+# namespace does not keep the copies apart: dyld merges the exported weak
+# definitions (template instantiations, inline functions) of all loaded
+# images, and the framework, loaded first, provides them. With 2.22, whose
+# XLA CPU compiler emits fusions through MLIR, XLA JIT compilation then
+# crashed: cc's scf::ForallOp::build ran the framework's
+# DenseArrayAttrImpl<int64_t>::get, which looked up the framework's TypeID
+# in cc's MLIRContext (SIGSEGV in StorageUniquerImpl::getOrCreate). The
+# python modules mixed the copies too: lib_pywrap_tensorflow_common takes
+# MLIR from the framework, but the TF dialect from cc. The price is a second
+# libtensorflow_cc in the package (about 700 MB unpacked).
 if [[ "$target_platform" == "osx-"* ]]; then
   rm -rf ${SP_DIR}/tensorflow/libtensorflow.2.dylib
-  rm -rf ${SP_DIR}/tensorflow/libtensorflow_cc.2.dylib
   ln -sf ${PREFIX}/lib/libtensorflow.2.dylib ${SP_DIR}/tensorflow/libtensorflow.2.dylib
-  ln -sf ${PREFIX}/lib/libtensorflow_cc.2.dylib ${SP_DIR}/tensorflow/libtensorflow_cc.2.dylib
+  # Fail rather than let the modules fall back, through their last rpath, to
+  # the pass-2 cc in $PREFIX/lib.
+  test -f ${SP_DIR}/tensorflow/libtensorflow_cc.2.dylib
+  test ! -L ${SP_DIR}/tensorflow/libtensorflow_cc.2.dylib
 else
   rm -rf ${SP_DIR}/tensorflow/libtensorflow.so.2
   rm -rf ${SP_DIR}/tensorflow/libtensorflow_cc.so.2

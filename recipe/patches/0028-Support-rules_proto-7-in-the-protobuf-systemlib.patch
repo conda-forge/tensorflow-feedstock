@@ -1,0 +1,251 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: pb01ka <gaganpb08singh@gmail.com>
+Date: Mon, 14 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Support rules_proto 7 in the protobuf systemlib
+
+TF 2.22.0 moved rules_proto from an old commit whose proto/defs.bzl only
+wrapped Bazel's native proto rules to 7.1.0, whose defs.bzl instead loads
+@com_google_protobuf//bazel/{common,toolchains} (XLA's
+xla/util/build_defs.bzl also loads bazel/common:proto_info.bzl). The
+system protobuf overlay only provides bazel/*_proto_library.bzl, so
+analysis fails with "'bazel/toolchains' is not a package". Its
+bazel/proto_library.bzl shim also loaded @rules_proto//proto:defs.bzl,
+which rules_proto 7 loads back: a load cycle.
+
+Mirror protobuf v27.0's bazel/ layer, a thin wrapper over Bazel 7's
+built-in proto support: add bazel/private/native.bzl,
+bazel/common/{proto_common,proto_info,proto_lang_toolchain_info}.bzl and
+bazel/toolchains/proto_lang_toolchain.bzl; make bazel/proto_library.bzl
+use native.proto_library directly; and add a proto_toolchain stub that
+fails if called, since proto toolchain resolution is not used here.
+Link them in all three com_google_protobuf declarations.
+---
+ tensorflow/workspace2.bzl                          |   10 ++++++
+ third_party/py/python_init_rules.bzl               |   10 ++++++
+ third_party/systemlibs/protobuf.bazel.common.BUILD |    1 +
+ .../protobuf.bazel.common.proto_common.bzl         |    5 +++
+ .../protobuf.bazel.common.proto_info.bzl           |    5 +++
+ ...obuf.bazel.common.proto_lang_toolchain_info.bzl |    5 +++
+ .../systemlibs/protobuf.bazel.private.BUILD        |    1 +
+ .../systemlibs/protobuf.bazel.private.native.bzl   |    9 +++++
+ .../systemlibs/protobuf.bazel.proto_library.bzl    |   10 ++++--
+ .../systemlibs/protobuf.bazel.toolchains.BUILD     |    1 +
+ ...tobuf.bazel.toolchains.proto_lang_toolchain.bzl |   34 ++++++++++++++++++++
+ .../protobuf.bazel.toolchains.proto_toolchain.bzl  |   10 ++++++
+ .../xla/third_party/py/python_init_rules.bzl       |   10 ++++++
+ 13 files changed, 108 insertions(+), 3 deletions(-)
+ create mode 100644 third_party/systemlibs/protobuf.bazel.common.BUILD
+ create mode 100644 third_party/systemlibs/protobuf.bazel.common.proto_common.bzl
+ create mode 100644 third_party/systemlibs/protobuf.bazel.common.proto_info.bzl
+ create mode 100644 third_party/systemlibs/protobuf.bazel.common.proto_lang_toolchain_info.bzl
+ create mode 100644 third_party/systemlibs/protobuf.bazel.private.BUILD
+ create mode 100644 third_party/systemlibs/protobuf.bazel.private.native.bzl
+ create mode 100644 third_party/systemlibs/protobuf.bazel.toolchains.BUILD
+ create mode 100644 third_party/systemlibs/protobuf.bazel.toolchains.proto_lang_toolchain.bzl
+ create mode 100644 third_party/systemlibs/protobuf.bazel.toolchains.proto_toolchain.bzl
+
+diff --git a/tensorflow/workspace2.bzl b/tensorflow/workspace2.bzl
+index 2c15fa0f79..a47aa4d6e6 100644
+--- a/tensorflow/workspace2.bzl
++++ b/tensorflow/workspace2.bzl
+@@ -380,6 +380,16 @@ def _tf_repositories():
+             "//third_party/systemlibs:protobuf.bazel.py_proto_library.bzl": "bazel/py_proto_library.bzl",
+             "//third_party/systemlibs:protobuf.bazel.java_proto_library.bzl": "bazel/java_proto_library.bzl",
+             "//third_party/systemlibs:protobuf.bazel.java_lite_proto_library.bzl": "bazel/java_lite_proto_library.bzl",
++            # rules_proto 7.x's defs.bzl (and XLA) load these
++            "//third_party/systemlibs:protobuf.bazel.common.BUILD": "bazel/common/BUILD",
++            "//third_party/systemlibs:protobuf.bazel.common.proto_common.bzl": "bazel/common/proto_common.bzl",
++            "//third_party/systemlibs:protobuf.bazel.common.proto_info.bzl": "bazel/common/proto_info.bzl",
++            "//third_party/systemlibs:protobuf.bazel.common.proto_lang_toolchain_info.bzl": "bazel/common/proto_lang_toolchain_info.bzl",
++            "//third_party/systemlibs:protobuf.bazel.private.BUILD": "bazel/private/BUILD",
++            "//third_party/systemlibs:protobuf.bazel.private.native.bzl": "bazel/private/native.bzl",
++            "//third_party/systemlibs:protobuf.bazel.toolchains.BUILD": "bazel/toolchains/BUILD",
++            "//third_party/systemlibs:protobuf.bazel.toolchains.proto_lang_toolchain.bzl": "bazel/toolchains/proto_lang_toolchain.bzl",
++            "//third_party/systemlibs:protobuf.bazel.toolchains.proto_toolchain.bzl": "bazel/toolchains/proto_toolchain.bzl",
+         },
+         urls = tf_mirror_urls("https://github.com/protocolbuffers/protobuf/releases/download/v34.1/protobuf-34.1.zip"),
+         repo_mapping = {
+diff --git a/third_party/py/python_init_rules.bzl b/third_party/py/python_init_rules.bzl
+index a0cddf49b8..42c2818b5e 100644
+--- a/third_party/py/python_init_rules.bzl
++++ b/third_party/py/python_init_rules.bzl
+@@ -29,6 +29,16 @@ def python_init_rules(extra_patches = []):
+             "@//third_party/systemlibs:protobuf.bazel.py_proto_library.bzl": "bazel/py_proto_library.bzl",
+             "@//third_party/systemlibs:protobuf.bazel.java_proto_library.bzl": "bazel/java_proto_library.bzl",
+             "@//third_party/systemlibs:protobuf.bazel.java_lite_proto_library.bzl": "bazel/java_lite_proto_library.bzl",
++            # rules_proto 7.x's defs.bzl (and XLA) load these
++            "@//third_party/systemlibs:protobuf.bazel.common.BUILD": "bazel/common/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_common.bzl": "bazel/common/proto_common.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_info.bzl": "bazel/common/proto_info.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_lang_toolchain_info.bzl": "bazel/common/proto_lang_toolchain_info.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.private.BUILD": "bazel/private/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.private.native.bzl": "bazel/private/native.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.BUILD": "bazel/toolchains/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.proto_lang_toolchain.bzl": "bazel/toolchains/proto_lang_toolchain.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.proto_toolchain.bzl": "bazel/toolchains/proto_toolchain.bzl",
+         },
+         urls = tf_mirror_urls("https://github.com/protocolbuffers/protobuf/archive/refs/tags/v6.31.1.zip"),
+         repo_mapping = {
+diff --git a/third_party/systemlibs/protobuf.bazel.common.BUILD b/third_party/systemlibs/protobuf.bazel.common.BUILD
+new file mode 100644
+index 0000000000..00c973d737
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.common.BUILD
+@@ -0,0 +1 @@
++# Package marker for @com_google_protobuf//bazel/common in the system protobuf overlay.
+diff --git a/third_party/systemlibs/protobuf.bazel.common.proto_common.bzl b/third_party/systemlibs/protobuf.bazel.common.proto_common.bzl
+new file mode 100644
+index 0000000000..30a06c73df
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.common.proto_common.bzl
+@@ -0,0 +1,5 @@
++"""Shim so @com_google_protobuf//bazel/common:proto_common.bzl resolves for system protobuf."""
++
++load("//bazel/private:native.bzl", "native_proto_common")
++
++proto_common = native_proto_common
+diff --git a/third_party/systemlibs/protobuf.bazel.common.proto_info.bzl b/third_party/systemlibs/protobuf.bazel.common.proto_info.bzl
+new file mode 100644
+index 0000000000..723b391381
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.common.proto_info.bzl
+@@ -0,0 +1,5 @@
++"""Shim so @com_google_protobuf//bazel/common:proto_info.bzl resolves for system protobuf."""
++
++load("//bazel/private:native.bzl", "NativeProtoInfo")
++
++ProtoInfo = NativeProtoInfo
+diff --git a/third_party/systemlibs/protobuf.bazel.common.proto_lang_toolchain_info.bzl b/third_party/systemlibs/protobuf.bazel.common.proto_lang_toolchain_info.bzl
+new file mode 100644
+index 0000000000..01d02a466a
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.common.proto_lang_toolchain_info.bzl
+@@ -0,0 +1,5 @@
++"""Shim so @com_google_protobuf//bazel/common:proto_lang_toolchain_info.bzl resolves for system protobuf."""
++
++load("//bazel/common:proto_common.bzl", "proto_common")
++
++ProtoLangToolchainInfo = proto_common.ProtoLangToolchainInfo
+diff --git a/third_party/systemlibs/protobuf.bazel.private.BUILD b/third_party/systemlibs/protobuf.bazel.private.BUILD
+new file mode 100644
+index 0000000000..e5f4404f04
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.private.BUILD
+@@ -0,0 +1 @@
++# Package marker for @com_google_protobuf//bazel/private in the system protobuf overlay.
+diff --git a/third_party/systemlibs/protobuf.bazel.private.native.bzl b/third_party/systemlibs/protobuf.bazel.private.native.bzl
+new file mode 100644
+index 0000000000..4da2615fe2
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.private.native.bzl
+@@ -0,0 +1,9 @@
++"""Renames toplevel symbols so they can be exported in Starlark under the same name.
++
++Shim for the system protobuf overlay, identical to protobuf v27.0's
++bazel/private/native.bzl: Bazel 7's built-in proto support provides these.
++"""
++
++NativeProtoInfo = ProtoInfo
++
++native_proto_common = proto_common_do_not_use
+diff --git a/third_party/systemlibs/protobuf.bazel.proto_library.bzl b/third_party/systemlibs/protobuf.bazel.proto_library.bzl
+index 2979e46aa1..028d182158 100644
+--- a/third_party/systemlibs/protobuf.bazel.proto_library.bzl
++++ b/third_party/systemlibs/protobuf.bazel.proto_library.bzl
+@@ -1,5 +1,9 @@
+-"""Shim so @com_google_protobuf//bazel:proto_library.bzl resolves for system protobuf."""
++"""Shim so @com_google_protobuf//bazel:proto_library.bzl resolves for system protobuf.
+ 
+-load("@rules_proto//proto:defs.bzl", _proto_library = "proto_library")
++Wraps Bazel's native rule directly, as protobuf v27.0's own
++bazel/proto_library.bzl does. It must not go through
++@rules_proto//proto:defs.bzl: since rules_proto 7, that file loads this one,
++so doing so would be a load cycle.
++"""
+ 
+-proto_library = _proto_library
++proto_library = native.proto_library
+diff --git a/third_party/systemlibs/protobuf.bazel.toolchains.BUILD b/third_party/systemlibs/protobuf.bazel.toolchains.BUILD
+new file mode 100644
+index 0000000000..d6e031b2aa
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.toolchains.BUILD
+@@ -0,0 +1 @@
++# Package marker for @com_google_protobuf//bazel/toolchains in the system protobuf overlay.
+diff --git a/third_party/systemlibs/protobuf.bazel.toolchains.proto_lang_toolchain.bzl b/third_party/systemlibs/protobuf.bazel.toolchains.proto_lang_toolchain.bzl
+new file mode 100644
+index 0000000000..64e087e406
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.toolchains.proto_lang_toolchain.bzl
+@@ -0,0 +1,34 @@
++"""Shim so @com_google_protobuf//bazel/toolchains:proto_lang_toolchain.bzl resolves for system protobuf.
++
++Identical to protobuf v27.0's version: wraps Bazel's native rule.
++"""
++
++load("//bazel/common:proto_common.bzl", "proto_common")
++
++def proto_lang_toolchain(*, name, toolchain_type = None, exec_compatible_with = [], target_compatible_with = [], **attrs):
++    """Creates a proto_lang_toolchain and corresponding toolchain target.
++
++    Toolchain target is only created when toolchain_type is set.
++
++    Args:
++      name: name of the toolchain
++      toolchain_type: The toolchain type
++      exec_compatible_with: ([constraints]) List of constraints the prebuild binaries is compatible with.
++      target_compatible_with: ([constraints]) List of constraints the target libraries are compatible with.
++      **attrs: Rule attributes
++    """
++
++    if getattr(proto_common, "INCOMPATIBLE_PASS_TOOLCHAIN_TYPE", False):
++        attrs["toolchain_type"] = toolchain_type
++
++    # buildifier: disable=native-proto
++    native.proto_lang_toolchain(name = name, **attrs)
++
++    if toolchain_type:
++        native.toolchain(
++            name = name + "_toolchain",
++            toolchain_type = toolchain_type,
++            exec_compatible_with = exec_compatible_with,
++            target_compatible_with = target_compatible_with,
++            toolchain = name,
++        )
+diff --git a/third_party/systemlibs/protobuf.bazel.toolchains.proto_toolchain.bzl b/third_party/systemlibs/protobuf.bazel.toolchains.proto_toolchain.bzl
+new file mode 100644
+index 0000000000..abcfc801d3
+--- /dev/null
++++ b/third_party/systemlibs/protobuf.bazel.toolchains.proto_toolchain.bzl
+@@ -0,0 +1,10 @@
++"""Shim so @com_google_protobuf//bazel/toolchains:proto_toolchain.bzl resolves for system protobuf.
++
++rules_proto 7's defs.bzl re-exports proto_toolchain, so this file has to
++load, but proto toolchain resolution is not used with a systemized protobuf
++(the old native-rule rules_proto TF used to pin had no proto_toolchain at
++all). Fail loudly if anything actually calls it.
++"""
++
++def proto_toolchain(*, name, proto_compiler, exec_compatible_with = []):
++    fail("proto_toolchain(name = \"%s\") is not supported with the system protobuf overlay" % name)
+diff --git a/third_party/xla/third_party/py/python_init_rules.bzl b/third_party/xla/third_party/py/python_init_rules.bzl
+index a0cddf49b8..42c2818b5e 100644
+--- a/third_party/xla/third_party/py/python_init_rules.bzl
++++ b/third_party/xla/third_party/py/python_init_rules.bzl
+@@ -29,6 +29,16 @@ def python_init_rules(extra_patches = []):
+             "@//third_party/systemlibs:protobuf.bazel.py_proto_library.bzl": "bazel/py_proto_library.bzl",
+             "@//third_party/systemlibs:protobuf.bazel.java_proto_library.bzl": "bazel/java_proto_library.bzl",
+             "@//third_party/systemlibs:protobuf.bazel.java_lite_proto_library.bzl": "bazel/java_lite_proto_library.bzl",
++            # rules_proto 7.x's defs.bzl (and XLA) load these
++            "@//third_party/systemlibs:protobuf.bazel.common.BUILD": "bazel/common/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_common.bzl": "bazel/common/proto_common.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_info.bzl": "bazel/common/proto_info.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.common.proto_lang_toolchain_info.bzl": "bazel/common/proto_lang_toolchain_info.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.private.BUILD": "bazel/private/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.private.native.bzl": "bazel/private/native.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.BUILD": "bazel/toolchains/BUILD",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.proto_lang_toolchain.bzl": "bazel/toolchains/proto_lang_toolchain.bzl",
++            "@//third_party/systemlibs:protobuf.bazel.toolchains.proto_toolchain.bzl": "bazel/toolchains/proto_toolchain.bzl",
+         },
+         urls = tf_mirror_urls("https://github.com/protocolbuffers/protobuf/archive/refs/tags/v6.31.1.zip"),
+         repo_mapping = {
