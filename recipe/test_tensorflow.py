@@ -16,3 +16,12 @@ model = tf.keras.models.Sequential([
   tf.keras.layers.Dense(10, activation='softmax')
 ])
 
+# XLA JIT compiles through MLIR. On macOS it crashed when the package paired
+# the wheel's libtensorflow_framework with the pass-2 libtensorflow_cc, which
+# has a copy of MLIR of its own (see build_pkg.sh).
+@tf.function(jit_compile=True)
+def scaled_argmax(x):
+    return tf.math.argmax(x * 2.0 + 1.0, axis=1)
+
+assert scaled_argmax(tf.constant([[1.0, 3.0, 2.0]])).numpy().tolist() == [1]
+
