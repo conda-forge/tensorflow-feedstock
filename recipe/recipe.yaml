@@ -114,6 +114,12 @@ source:
       # CUDA. libtensorflow_cc has it too, and registering it twice aborts
       # `import tensorflow`; leave it out of the framework, as TF 2.21 did.
       - patches/0035-Keep-the-XLA-GPU-compiler-out-of-libtensorflow_framework.patch
+      # TF 2.22.0 links the macOS libtensorflow_framework with an exported
+      # symbols list of "*". Unlike no list, that exports its inline MLIR
+      # code, which dyld then merges with libtensorflow_cc's, and kernel tests
+      # crash in MLIR. Link it without a list, as TF 2.21 did.
+      - if: osx
+        then: patches/0036-Link-the-macOS-libtensorflow_framework-without-an-export-list.patch
 
 build:
   number: ${{ build + (200 if cuda_compiler_version != "None" else 0) + 25 * ((microarch_level | default("1") | int) - 1) }}
