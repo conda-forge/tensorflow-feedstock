@@ -2,7 +2,7 @@ schema_version: 1
 
 context:
   version: "2.21.0"
-  build: 4
+  build: 5
   # Quite often libml_dtypes-headers and ml_dtypes diverge.
   # https://github.com/tensorflow/tensorflow/blob/v2.18.0/third_party/py/ml_dtypes/workspace.bzl
   libml_dtypes_version: "0.5.1"
@@ -234,6 +234,12 @@ outputs:
       files:
         - lib/libtensorflow_framework.so*
         - lib/libtensorflow_framework.*dylib
+      # The libraries contain the build prefix only in names of C++ headers (absl,
+      # grpc, protobuf, pybind11), i.e. __FILE__ in assertion and log messages. If it
+      # is not registered, conda and pixi can hardlink the libraries instead of
+      # copying and patching them in every environment.
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -266,6 +272,9 @@ outputs:
         - include/tsl/platform/ctstring.h
         - include/tsl/platform/ctstring_internal.h
         - include/xla/tsl/c/tsl_status.h
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -312,6 +321,9 @@ outputs:
           - include/tsl/platform/ctstring.h
           - include/tsl/platform/ctstring_internal.h
           - include/xla/tsl/c/tsl_status.h
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -357,6 +369,9 @@ outputs:
       run_exports: false
     build:
       script: build_pkg.sh
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       # tensorflow doesn't support py314 until 2.22, see
       # https://github.com/tensorflow/tensorflow/issues/102890
       skip:
