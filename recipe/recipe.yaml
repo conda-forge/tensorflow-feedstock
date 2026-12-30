@@ -2,7 +2,7 @@ schema_version: 1
 
 context:
   version: "2.21.0"
-  build: 4
+  build: 5
   # Quite often libml_dtypes-headers and ml_dtypes diverge.
   # https://github.com/tensorflow/tensorflow/blob/v2.18.0/third_party/py/ml_dtypes/workspace.bzl
   libml_dtypes_version: "0.5.1"
@@ -92,9 +92,9 @@ source:
       # nvcc 12.9's cicc segfaults on RAFT select_k; use the (default-path-
       # equivalent) select_k stub instead.
       - patches/0031-XLA-use-select_k-stub-to-avoid-nvcc-12.9-cicc-crash.patch
-      # GitHub regenerated the llvm-project archive tarball (and the TF mirror
-      # 404s), so the pinned sha256 no longer matches.
-      - patches/0032-Update-LLVM-archive-sha256-for-regenerated-GitHub-ta.patch
+      # The TF mirror 404s and the checksum of GitHub's generated llvm-project
+      # tarball changes over time; the Bazel mirror has a fixed copy.
+      - patches/0032-Download-the-LLVM-archive-from-the-Bazel-mirror.patch
       # snappy 1.3 made CompressionOptions(int) explicit; fix riegeli callers.
       - patches/0033-riegeli-fix-build-with-snappy-1.3.patch
 
@@ -234,6 +234,12 @@ outputs:
       files:
         - lib/libtensorflow_framework.so*
         - lib/libtensorflow_framework.*dylib
+      # The libraries contain the build prefix only in names of C++ headers (absl,
+      # grpc, protobuf, pybind11), i.e. __FILE__ in assertion and log messages. If it
+      # is not registered, conda and pixi can hardlink the libraries instead of
+      # copying and patching them in every environment.
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -266,6 +272,9 @@ outputs:
         - include/tsl/platform/ctstring.h
         - include/tsl/platform/ctstring_internal.h
         - include/xla/tsl/c/tsl_status.h
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -312,6 +321,9 @@ outputs:
           - include/tsl/platform/ctstring.h
           - include/tsl/platform/ctstring_internal.h
           - include/xla/tsl/c/tsl_status.h
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       skip:
         - win
       string: ${{ build_str_prefix ~ "h" ~ hash ~ "_" ~ build_number }}
@@ -357,6 +369,9 @@ outputs:
       run_exports: false
     build:
       script: build_pkg.sh
+      # See libtensorflow_framework
+      prefix_detection:
+        ignore_binary_files: true
       # tensorflow doesn't support py314 until 2.22, see
       # https://github.com/tensorflow/tensorflow/issues/102890
       skip:

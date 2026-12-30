@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marvin Poul <pmrv@posteo.de>
+Date: Tue, 29 Dec 2026 16:40:16 -0500
+Subject: [PATCH] Download the LLVM archive from the Bazel mirror
+
+The TF mirror has no copy of the archive for llvm-project commit
+909041e4802c4b9a2223ca04099f35bf1dbbd460 (404), and the tarball that GitHub
+generates changes over time: the abbreviated commit hash in
+clang/bindings/python/.git_archival.txt varies in length. The Bazel mirror
+holds a fixed copy that matches the pinned checksum.
+---
+ third_party/xla/third_party/llvm/workspace.bzl | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/xla/third_party/llvm/workspace.bzl b/third_party/xla/third_party/llvm/workspace.bzl
+index 9b5614a..36ad219 100644
+--- a/third_party/xla/third_party/llvm/workspace.bzl
++++ b/third_party/xla/third_party/llvm/workspace.bzl
+@@ -12,7 +12,7 @@ def repo(name):
+         sha256 = LLVM_SHA256,
+         strip_prefix = "llvm-project-{commit}".format(commit = LLVM_COMMIT),
+         urls = [
+-            "https://storage.googleapis.com/mirror.tensorflow.org/github.com/llvm/llvm-project/archive/{commit}.tar.gz".format(commit = LLVM_COMMIT),
++            "https://mirror.bazel.build/github.com/llvm/llvm-project/archive/{commit}.tar.gz".format(commit = LLVM_COMMIT),
+             "https://github.com/llvm/llvm-project/archive/{commit}.tar.gz".format(commit = LLVM_COMMIT),
+         ],
+         build_file = "//third_party/llvm:llvm.BUILD",
+-- 
+2.43.7
+

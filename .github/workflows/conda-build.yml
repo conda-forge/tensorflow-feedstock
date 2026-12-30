@@ -143,7 +143,7 @@ jobs:
             CONFIG_SHORT: osx_arm64_
             STORE_BUILD_ARTIFACTS: True
             UPLOAD_PACKAGES: True
-            build_workspace_dir: ~/miniforge3/conda-bld
+            build_workspace_dir: /opt/conda-bld
             docker_run_args: 
             free_disk_space: skip
             os: macos
@@ -246,7 +246,7 @@ jobs:
         set "sha=%GITHUB_SHA%"
         call ".scripts\run_win_build.bat"
       env:
-        BUILD_PLATFORM: ${{ matrix.build_platform }}
+        CF_BUILD_PLATFORM: ${{ matrix.CF_BUILD_PLATFORM }}
         CI: github_actions
         CONDA_BLD_PATH: ${{ matrix.build_workspace_dir }}
         CONFIG: ${{ matrix.CONFIG }}
